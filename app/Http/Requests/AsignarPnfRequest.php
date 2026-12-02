@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\NivelAcademico;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AsignarPnfRequest extends FormRequest
 {
@@ -11,7 +13,6 @@ class AsignarPnfRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        // Cambiar a true para permitir que los usuarios usen este validador
         return true;
     }
 
@@ -21,13 +22,14 @@ class AsignarPnfRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // Paso 2.2: id_pnf obligatorio y debe existir en la llave primaria de la tabla pnfs
             'id_pnf' => [
                 'required',
                 'exists:pnfs,id_pnf'
             ],
-            
-            // Paso 2.2: fecha_asignacion_profesor obligatoria y con formato de fecha válido
+            'nivel_asignado' => [
+                'required',
+                Rule::enum(NivelAcademico::class)
+            ],
             'fecha_asignacion_profesor' => [
                 'required',
                 'date'
@@ -43,7 +45,10 @@ class AsignarPnfRequest extends FormRequest
         return [
             'id_pnf.required' => 'Debe seleccionar un Programa Nacional de Formación (PNF).',
             'id_pnf.exists'   => 'El PNF seleccionado no es válido o no está registrado en el sistema.',
-            
+
+            'nivel_asignado.required' => 'Debe seleccionar el nivel académico asignado (TSU, Ingeniería o Mixto).',
+            'nivel_asignado.Illuminate\Validation\Rules\Enum' => 'El nivel académico seleccionado no es válido.',
+
             'fecha_asignacion_profesor.required' => 'La fecha de asignación académica es obligatoria.',
             'fecha_asignacion_profesor.date'     => 'El formato de la fecha de asignación no es válido.',
         ];

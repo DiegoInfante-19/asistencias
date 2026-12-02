@@ -46,7 +46,7 @@
     </div>
     <div class="card-body bg-white p-3">
         <div class="table-responsive">
-            {{ $dataTable->html()->table(['class' => 'table table-hover table-striped align-middle border w-100']) }}
+            {!! $dataTable->table(['class' => 'table table-hover table-striped align-middle border w-100']) !!}
         </div>
     </div>
 </div>

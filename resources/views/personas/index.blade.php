@@ -2,50 +2,20 @@
 
 @section('styles')
 <style>
-    /* 1. Azul Claro original (#ADD8E6) solo para la columna de Nombre (1ra columna) en Masculino */
-    table.dataTable tbody tr.bg-masculino > td:nth-child(1) {
-        background-color: #ADD8E6 !important;
-    }
-
-    /* 2. Rosa Claro original (#FFB6C1) solo para la columna de Nombre (1ra columna) en Femenino */
-    table.dataTable tbody tr.bg-femenino > td:nth-child(1) {
-        background-color: #FFB6C1 !important;
-    }
-
-    /* 3. Efectos Hover sutiles únicamente para la columna de Nombre */
-    table.dataTable tbody tr.bg-masculino:hover > td:nth-child(1) {
-        background-color: #9ac2d9 !important;
-    }
-
-    table.dataTable tbody tr.bg-femenino:hover > td:nth-child(1) {
-        background-color: #f29da9 !important;
-    }
-
-    /* 4. Desde la segunda columna en adelante, todo tiene fondo blanco puro y limpio */
-    table.dataTable tbody tr.bg-masculino > td:nth-child(n+2),
-    table.dataTable tbody tr.bg-femenino > td:nth-child(n+2) {
-        background-color: #ffffff !important;
-    }
-
-    table.dataTable tbody tr.bg-masculino:hover > td:nth-child(n+2),
-    table.dataTable tbody tr.bg-femenino:hover > td:nth-child(n+2) {
-        background-color: #f8f9fa !important;
-    }
-
-    /* 5. ESTÉTICA UNIFICADA PARA INPUTS Y SELECTS EN EL PANEL DE FILTROS */
+    /* 1. ESTÉTICA UNIFICADA PARA INPUTS Y SELECTS EN EL PANEL DE FILTROS */
     .card-body.bg-white .form-control,
     .card-body.bg-white .form-select {
         background-color: #f8f9fa !important;
         border-color: #dee2e6 !important;
     }
 
-    /* 6. Integración específica para el buscador de Select2 */
+    /* 2. Integración específica para el buscador de Select2 */
     .card-body.bg-white .select2-container--bootstrap-5 .select2-selection {
         background-color: #f8f9fa !important;
         border-color: #dee2e6 !important;
     }
 
-    /* 7. Efecto al hacer Focus */
+    /* 3. Efecto al hacer Focus */
     .card-body.bg-white .form-control:focus,
     .card-body.bg-white .form-select:focus,
     .card-body.bg-white .select2-container--bootstrap-5.select2-container--open .select2-selection {
@@ -202,10 +172,10 @@
             @endphp
 
             <div class="d-flex align-items-center gap-2">
-                <span class="badge px-3 py-2 fs-6 shadow-sm" style="background-color: #fce8e6; color: #d93829; border: 1px solid #d93829;" title="Total Femenino">
+                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger text-uppercase fw-bold px-3 py-2 shadow-sm" style="font-size: 0.72rem; letter-spacing: 0.4px;" title="Total Femenino">
                     <i class="bi bi-gender-female me-1"></i> F: {{ $totalFemenino }}
                 </span>
-                <span class="badge px-3 py-2 fs-6 shadow-sm" style="background-color: #e3f2fd; color: #0d6efd; border: 1px solid #0d6efd;" title="Total Masculino">
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary text-uppercase fw-bold px-3 py-2 shadow-sm" style="font-size: 0.72rem; letter-spacing: 0.4px;" title="Total Masculino">
                     <i class="bi bi-gender-male me-1"></i> M: {{ $totalMasculino }}
                 </span>
             </div>
@@ -216,7 +186,7 @@
         </div>
         <div class="card-body bg-white">
             <div class="table-responsive">
-                {!! $dataTable->table(['class' => 'table table-bordered table-hover align-middle w-100', 'style' => 'width:100%;']) !!}
+                {!! $dataTable->table(['class' => 'table table-hover table-striped align-middle w-100 border', 'style' => 'width:100%;']) !!}
             </div>
         </div>
         <div class="card-footer bg-white text-muted small py-3">

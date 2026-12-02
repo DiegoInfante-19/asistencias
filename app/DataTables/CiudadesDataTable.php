@@ -41,16 +41,17 @@ class CiudadesDataTable extends BaseDataTable
     public function html(): HtmlBuilder
     {
         return $this->sharedHtmlBuilder()
+            ->addTableClass('table table-striped table-hover align-middle w-100 border')
             ->ajax(['url' => route('localidades.index', ['table' => 'ciudades'])]);
     }
 
     protected function getColumns(): array
     {
         return [
-            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center'),
-            Column::make('estado_nombre')->title('Estado')->name('estados.nombre_estado'), 
-            Column::make('nombre_ciudad')->title('Nombre de la Ciudad'),
-            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width(120)->addClass('text-center'),
+            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center align-middle'),
+            Column::make('estado_nombre')->title('Estado')->name('estados.nombre_estado')->addClass('align-middle'), 
+            Column::make('nombre_ciudad')->title('Nombre de la Ciudad')->addClass('align-middle'),
+            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width(120)->addClass('text-center align-middle'),
         ];
     }
 }

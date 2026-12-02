@@ -12,8 +12,7 @@
                         <i class="bi bi-clock-history me-1"></i> + Registrar Sesión (Administrativo)
                     </button>
                 @elseif(auth()->user()->isProfesor())
-                    <!-- SE AGREGÓ LA CLASE form-registrar-sesion-profesor -->
-                    <form action="{{ route('sesiones.store') }}" method="POST" class="d-inline">
+                    <form action="{{ route('sesiones.store') }}" method="POST" class="d-inline form-registrar-sesion-profesor">
                         @csrf
                         <input type="hidden" name="id_seccion" value="{{ $seccion->id_seccion }}">
                         <input type="hidden" name="id_profesor" value="{{ auth()->user()->profesor->id_profesor ?? '' }}">
@@ -24,7 +23,7 @@
                     </form>
                 @endif
             @else
-                <span class="badge bg-secondary p-2">
+                <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary text-uppercase fw-bold px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
                     <i class="bi bi-lock me-1"></i> Sesiones Bloqueadas (Sección Inactiva)
                 </span>
             @endif
@@ -33,9 +32,10 @@
 
     <div class="card-body bg-white p-4">
         <div class="table-responsive">
-            {{ $sesionesDataTable->html()->table(['class' => 'table table-hover align-middle mb-0 w-100']) }}
+            {!! $sesionesDataTable->table(['class' => 'table table-hover table-striped align-middle border w-100']) !!}
         </div>
     </div>
+
     <div class="card-footer bg-light py-2 text-muted small">
         <span>Historial cronológico de clases de los días miércoles.</span>
     </div>

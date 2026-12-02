@@ -1,12 +1,15 @@
 <?php
+
 namespace App\Models;
 
+use App\Enums\NivelAcademico;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use App\Traits\CalculaMetricasAsistencia;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Validation\ValidationException; 
+use Illuminate\Validation\ValidationException;
 
 class InscripcionSeccion extends Model
 {
@@ -20,7 +23,7 @@ class InscripcionSeccion extends Model
         'id_personas',
         'id_seccion',
         'fecha_inscripcion',
-        'estatus_inscripcion' 
+        'estatus_inscripcion'
     ];
 
     protected $casts = [
@@ -48,24 +51,28 @@ class InscripcionSeccion extends Model
     }
 
     /**
-     * REGLA 1: Valida que el PNF del estudiante figure entre los permitidos por la sección
+     * REGLA 1: Valida que al menos un PNF del estudiante figure entre los permitidos por la sección
      */
     protected static function validarIntegridadAcademica($inscripcion)
     {
-        $expediente = TitulacionPersona::where('id_personas', $inscripcion->id_personas)->first();
-        $seccion = Seccion::with('pnfs')->find($inscripcion->id_seccion); 
+        $pnfsEstudiante = TitulacionPersona::where('id_personas', $inscripcion->id_personas)
+            ->pluck('id_pnf')
+            ->filter()
+            ->unique();
 
-        if (!$expediente) {
+        $seccion = Seccion::with('pnfs')->find($inscripcion->id_seccion);
+
+        if ($pnfsEstudiante->isEmpty()) {
             throw ValidationException::withMessages([
                 'seguridad_nucleo' => 'Violación de Dominio: Imposible registrar la inscripción. El estudiante no posee un Expediente Académico (PNF) definido.'
             ]);
         }
 
-        if ($seccion && !$seccion->pnfs->contains('id_pnf', $expediente->id_pnf)) {
+        if ($seccion && $seccion->pnfs->pluck('id_pnf')->intersect($pnfsEstudiante)->isEmpty()) {
             throw ValidationException::withMessages([
                 'seguridad_nucleo' => sprintf(
-                    'Violación de Dominio: Inconsistencia grave. La sección asignada no admite el PNF ID [%s] del estudiante.',
-                    $expediente->id_pnf
+                    'Violación de Dominio: Inconsistencia grave. La sección asignada no admite los PNF [%s] del estudiante.',
+                    $pnfsEstudiante->implode(', ')
                 )
             ]);
         }
@@ -76,12 +83,10 @@ class InscripcionSeccion extends Model
      */
     protected static function validarInscripcionActivaUnica($inscripcion)
     {
-        // Solo validamos unicidad si estamos intentando guardar un estatus 'Activo'
         if ($inscripcion->estatus_inscripcion === 'Activo') {
             $existeOtraActiva = static::where('id_personas', $inscripcion->id_personas)
                 ->where('estatus_inscripcion', 'Activo')
                 ->whereNull('deleted_at')
-                // Si es una actualización, ignoramos el ID del registro actual para no autobloquearnos
                 ->when($inscripcion->id_inscripcion_seccion, function ($query, $id) {
                     $query->where('id_inscripcion_seccion', '!=', $id);
                 })
@@ -93,6 +98,50 @@ class InscripcionSeccion extends Model
                 ]);
             }
         }
+    }
+
+    /**
+     * ==========================================================
+     * LOCAL SCOPES DE SEGMENTACIÓN ACADÉMICA
+     * ==========================================================
+     */
+
+    /**
+     * Filtra las inscripciones visibles y operables según el alcance del docente:
+     * - Si $profesor es null (Directivo): ve toda la sección.
+     * - Si $profesor es TSU, Ingeniería o Mixto: filtra por titulos_pnf.nivel_tramo
+     *   restringido estrictamente a los PNF permitidos para ese docente ($idsPnfPermitidos).
+     */
+    public function scopeParaProfesor(Builder $query, ?Profesor $profesor, array $idsPnfPermitidos = []): Builder
+    {
+        // Si es directivo (sin perfil de profesor operativo)
+        if (!$profesor) {
+            return $query;
+        }
+
+        $nivel = $profesor->nivel_asignado instanceof NivelAcademico
+            ? $profesor->nivel_asignado
+            : ($profesor->nivel_asignado ? NivelAcademico::tryFrom($profesor->nivel_asignado) : null);
+
+        // Si el profesor aún no tiene nivel configurado, bloquear acceso preventivo
+        if (!$nivel) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        // Si no tiene ningún PNF permitido en la sección, bloquear por seguridad
+        if (empty($idsPnfPermitidos)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $tramosPermitidos = $nivel->tramosPermitidos();
+
+        // Evaluamos contra todos los expedientes activos del estudiante dentro de los PNF permitidos
+        return $query->whereHas('persona.titulacionPersonas', function (Builder $qTitulacion) use ($idsPnfPermitidos, $tramosPermitidos) {
+            $qTitulacion->whereIn('titulacion_personas.id_pnf', $idsPnfPermitidos)
+                ->whereHas('tituloPnf', function (Builder $qTituloPnf) use ($tramosPermitidos) {
+                    $qTituloPnf->whereIn('titulos_pnf.nivel_tramo', $tramosPermitidos);
+                });
+        });
     }
 
     /**

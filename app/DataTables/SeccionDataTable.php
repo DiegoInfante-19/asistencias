@@ -21,12 +21,12 @@ class SeccionDataTable extends BaseDataTable
                 }
 
                 $badges = $seccion->pnfs->map(function ($pnf) {
-                    return '<span class="badge text-dark bg-dark-subtle border border-dark rounded-3 shadow-sm me-1 mb-1" style="font-size: 0.8rem; font-weight: 500; white-space: normal;">' . e($pnf->nombre_pnf) . '</span>';
+                    return $this->renderPnfBadge($pnf->nombre_pnf, 'me-1 mb-1');
                 })->implode('');
 
                 return '<div class="d-flex flex-wrap gap-1 align-items-center">' . $badges . '</div>';
             })
-            // BADGES DE DOCENTES CON TONO BLANCO GRISÁCEO SUAVE (bg-light-subtle + border-secondary-subtle)
+            // BADGES DE DOCENTES CON TONO BLANCO GRISÁCEO SUAVE
             ->addColumn('profesores_lista', function ($seccion) {
                 $cantidad = $seccion->n_profesores ?? $seccion->profesores->count();
                 
@@ -37,7 +37,7 @@ class SeccionDataTable extends BaseDataTable
                 if ($cantidad <= 4) {
                     $badges = $seccion->profesores->map(function ($profesor) {
                         $nombre = trim(($profesor->user->name_users ?? '') . ' ' . ($profesor->user->last_name_users ?? ''));
-                        return '<span class="badge bg-light-subtle text-dark border border-secondary-subtle shadow-sm rounded-3 px-2 py-1 me-1 mb-1" style="font-size: 0.78rem; font-weight: 500;">' . e($nombre) . '</span>';
+                        return $this->renderEntityBadge($nombre, 'me-1 mb-1');
                     })->implode('');
 
                     return '<div class="d-flex flex-wrap gap-1 align-items-center">' . $badges . '</div>';
@@ -108,7 +108,7 @@ class SeccionDataTable extends BaseDataTable
     {
         return [
             Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(50)->addClass('text-center align-middle'),
-            Column::make('nombre_seccion')->title('Sección')->searchable(true)->addClass('align-middle fw-bold')->width('25%'),
+            Column::make('nombre_seccion')->title('Sección')->searchable(true)->addClass('align-middle')->width('25%'),
             Column::make('pnf_nombre')->title('PNFs')->searchable(true)->addClass('align-middle')->width('25%'),
             Column::make('profesores_lista')->title('Docentes')->searchable(true)->addClass('align-middle')->width('25%'),
             Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width('25%')->addClass('text-center align-middle'),

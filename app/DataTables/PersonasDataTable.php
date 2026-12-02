@@ -16,14 +16,15 @@ class PersonasDataTable extends BaseDataTable
     {
         return EloquentDataTable::create($query)
             ->addColumn('full_name', function ($persona) {
-                return $persona->nombre_completo;
+                return $this->renderGenderBadge($persona->nombre_completo, $persona->sexo_personas);
             })
             ->addColumn('cohorte_nombre', function ($persona) {
-                return $persona->cohorte ? $persona->cohorte->numero_cohorte ?? 'Sin Cohorte' : 'Sin Cohorte';
+                $numero = $persona->cohorte ? ($persona->cohorte->numero_cohorte ?? 'Sin Cohorte') : 'Sin Cohorte';
+                return $this->renderEntityBadge($numero);
             })
             ->addColumn('empresa', function ($persona) {
                 return $persona->empresaPersona && $persona->empresaPersona->empresa
-                    ? $persona->empresaPersona->empresa->nombre_empresa
+                    ? e($persona->empresaPersona->empresa->nombre_empresa)
                     : '<span class="text-muted fst-italic">Sin empresa</span>';
             })
             ->addColumn('formacion_previa', function ($persona) {
@@ -31,7 +32,7 @@ class PersonasDataTable extends BaseDataTable
                     return '<span class="text-muted fst-italic">Ninguna</span>';
                 }
                 return $persona->formacionAcademica->map(function($f) {
-                    return '• ' . $f->nombre_completo_titulo;
+                    return '• ' . e($f->nombre_completo_titulo);
                 })->implode('<br>');
             })
             ->addColumn('titulo_pnf', function ($persona) {
@@ -44,16 +45,18 @@ class PersonasDataTable extends BaseDataTable
                         return e($nombreMostrar);
                     }
                 }
-                return '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle"><i class="bi bi-dash-circle me-1"></i>No colocado todavía</span>';
+                return $this->renderStatusBadge('No colocado todavía', 'secondary', 'bi-dash-circle');
             })
             ->addColumn('pnf_nombre', function ($persona) {
                 return $persona->titulacionPersona && $persona->titulacionPersona->pnf
-                    ? e($persona->titulacionPersona->pnf->nombre_pnf)
+                    ? $this->renderPnfBadge($persona->titulacionPersona->pnf->nombre_pnf)
                     : '<span class="text-muted fst-italic">Sin PNF</span>';
             })
             ->addColumn('seccion_nombre', function ($persona) {
                 $inscripcion = $persona->inscripcionActual;
-                return $inscripcion && $inscripcion->seccion ? $inscripcion->seccion->nombre_seccion : '<span class="text-muted fst-italic">Sin sección</span>';
+                return $inscripcion && $inscripcion->seccion
+                    ? e($inscripcion->seccion->nombre_seccion)
+                    : '<span class="text-muted fst-italic">Sin sección</span>';
             })
             // --- NÚMERO NORMAL DE ASISTENCIAS ---
             ->addColumn('total_presentes', function ($persona) {
@@ -71,26 +74,35 @@ class PersonasDataTable extends BaseDataTable
             ->addColumn('progreso_inasistencia', function ($persona) {
                 $inscripcion = $persona->inscripcionActual;
                 
-                // Consumimos el Trait que acabamos de crear
                 if (!$inscripcion) {
-                    $metricas = ['texto' => 'SIN DATOS', 'clase_css' => 'bg-secondary', 'porcentaje' => 0];
+                    $metricas = [
+                        'texto'          => 'SIN DATOS',
+                        'clase_css'      => 'bg-secondary',
+                        'porcentaje'     => 0,
+                        'faltas'         => 0,
+                        'evaluadas'      => 0,
+                        'total_sesiones' => 0,
+                        'sin_datos'      => true,
+                    ];
                 } else {
-                    $metricas = $inscripcion->metricas_semaforo; // Mismo cálculo para toda la app
+                    $metricas = $inscripcion->metricas_semaforo;
                 }
 
                 return view('partials.barra_progreso', [
-                    'porcentaje'  => $metricas['porcentaje'],
-                    'colorClass'  => $metricas['clase_css'],
-                    'alertaTexto' => $metricas['texto']
+                    'porcentaje'    => $metricas['porcentaje'],
+                    'colorClass'    => $metricas['clase_css'],
+                    'alertaTexto'   => $metricas['texto'],
+                    'faltas'        => $metricas['faltas'] ?? null,
+                    'totalSesiones' => $metricas['total_sesiones'] ?? null,
+                    'evaluadas'     => $metricas['evaluadas'] ?? null,
+                    'sinDatos'      => $metricas['sin_datos'] ?? false,
                 ])->render();
             })
             ->addColumn('action', function ($persona) {
                 return view('personas.partials.actions', compact('persona'))->render();
             })
-            ->setRowClass(function ($persona) {
-                if ($persona->sexo_personas === 'M') return 'bg-masculino';
-                if ($persona->sexo_personas === 'F') return 'bg-femenino';
-                return '';
+            ->orderColumn('full_name', function ($query, $order) {
+                $query->orderByRaw("CONCAT(TRIM(COALESCE(primer_nombre_personas, '')), ' ', TRIM(COALESCE(primer_apellido_personas, ''))) {$order}");
             })
             ->filter(function ($query) {
                 $keyword = request()->input('search.value');
@@ -100,6 +112,7 @@ class PersonasDataTable extends BaseDataTable
                           ->orWhere('segundo_nombre_personas', 'like', "%{$keyword}%")
                           ->orWhere('primer_apellido_personas', 'like', "%{$keyword}%")
                           ->orWhere('segundo_apellido_personas', 'like', "%{$keyword}%")
+                          ->orWhere('cedula_personas', 'like', "%{$keyword}%")
                           ->orWhere('email_personas', 'like', "%{$keyword}%")
                           ->orWhereRaw("CONCAT(primer_nombre_personas, ' ', primer_apellido_personas) like ?", ["%{$keyword}%"])
                           ->orWhereRaw("CONCAT(primer_nombre_personas, ' ', segundo_nombre_personas, ' ', primer_apellido_personas, ' ', segundo_apellido_personas) like ?", ["%{$keyword}%"]);
@@ -164,7 +177,19 @@ class PersonasDataTable extends BaseDataTable
                     });
                 }
             })
-            ->rawColumns(['empresa', 'titulo_pnf', 'formacion_previa', 'progreso_inasistencia', 'action'])
+            ->rawColumns([
+                'full_name',
+                'cohorte_nombre',
+                'empresa',
+                'titulo_pnf',
+                'pnf_nombre',
+                'seccion_nombre',
+                'total_presentes',
+                'total_ausentes',
+                'formacion_previa',
+                'progreso_inasistencia',
+                'action',
+            ])
             ->setRowId('id_personas');
     }
 
@@ -181,32 +206,49 @@ class PersonasDataTable extends BaseDataTable
                 'formacionAcademica.tituloPnf',
                 'inscripcionActual.seccion'
             ])
-            ->selectRaw("*, CONCAT(primer_nombre_personas, ' ', primer_apellido_personas) as full_name");
+            ->select('personas.*');
 
         $query->with(['inscripcionActual' => function($q) {
             $q->addSelect([
                 'inscripciones_secciones.*',
+
                 'total_presentes' => DB::table('asistencias')
+                    ->join('sesiones', 'sesiones.id_sesiones', '=', 'asistencias.id_sesiones')
                     ->whereColumn('asistencias.id_inscripcion_seccion', 'inscripciones_secciones.id_inscripcion_seccion')
-                    ->whereIn('estado_asistencia', ['presente', 'tarde', 'justificada'])
-                    ->whereNull('deleted_at')
+                    ->whereIn(DB::raw('LOWER(asistencias.estado_asistencia)'), ['presente', 'tarde', 'justificada'])
+                    ->whereNull('asistencias.deleted_at')
+                    ->whereNull('sesiones.deleted_at')
                     ->selectRaw('count(*)'),
 
                 'total_ausentes' => DB::table('asistencias')
+                    ->join('sesiones', 'sesiones.id_sesiones', '=', 'asistencias.id_sesiones')
                     ->whereColumn('asistencias.id_inscripcion_seccion', 'inscripciones_secciones.id_inscripcion_seccion')
-                    ->where('estado_asistencia', 'ausente')
-                    ->whereNull('deleted_at')
+                    ->whereRaw('LOWER(asistencias.estado_asistencia) = ?', ['ausente'])
+                    ->whereNull('asistencias.deleted_at')
+                    ->whereNull('sesiones.deleted_at')
                     ->selectRaw('count(*)'),
-            ])
-            ->selectRaw('
-                ROUND(
-                    (
-                        (SELECT count(*) FROM asistencias WHERE id_inscripcion_seccion = inscripciones_secciones.id_inscripcion_seccion AND estado_asistencia = "ausente" AND deleted_at IS NULL) * 100.0
-                    ) / NULLIF(
-                        (SELECT count(*) FROM asistencias WHERE id_inscripcion_seccion = inscripciones_secciones.id_inscripcion_seccion AND estado_asistencia NOT IN ("ignorar", "Ignorar") AND deleted_at IS NULL), 0
-                    )
-                , 2) as porcentaje_inasistencia
-            ');
+
+                'total_evaluadas' => DB::table('asistencias')
+                    ->join('sesiones', 'sesiones.id_sesiones', '=', 'asistencias.id_sesiones')
+                    ->whereColumn('asistencias.id_inscripcion_seccion', 'inscripciones_secciones.id_inscripcion_seccion')
+                    ->whereIn(DB::raw('LOWER(asistencias.estado_asistencia)'), ['presente', 'ausente', 'tarde', 'justificada'])
+                    ->whereNull('asistencias.deleted_at')
+                    ->whereNull('sesiones.deleted_at')
+                    ->selectRaw('count(*)'),
+
+                'total_ignoradas' => DB::table('asistencias')
+                    ->join('sesiones', 'sesiones.id_sesiones', '=', 'asistencias.id_sesiones')
+                    ->whereColumn('asistencias.id_inscripcion_seccion', 'inscripciones_secciones.id_inscripcion_seccion')
+                    ->whereRaw('LOWER(asistencias.estado_asistencia) = ?', ['ignorar'])
+                    ->whereNull('asistencias.deleted_at')
+                    ->whereNull('sesiones.deleted_at')
+                    ->selectRaw('count(*)'),
+
+                'total_sesiones_seccion' => DB::table('sesiones')
+                    ->whereColumn('sesiones.id_seccion', 'inscripciones_secciones.id_seccion')
+                    ->whereNull('sesiones.deleted_at')
+                    ->selectRaw('count(*)'),
+            ]);
         }]);
 
         return $query;
@@ -223,7 +265,7 @@ class PersonasDataTable extends BaseDataTable
             ->setTableId('personas-table')
             ->columns($this->getColumns())
             ->minifiedAjax()
-            ->orderBy(1)
+            ->orderBy(0, 'asc')
             ->buttons([
                 Button::make('excel')
                     ->text('<i class="bi bi-file-earmark-excel"></i> Excel')
@@ -267,39 +309,29 @@ class PersonasDataTable extends BaseDataTable
                     ->text('<i class="bi bi-layout-three-columns me-1"></i> Columnas')
                     ->addClass('btn btn-outline-secondary btn-sm shadow-sm')
             ])
-            ->addTableClass('table-sm align-middle')
             ->parameters([
                 'responsive' => false, 
                 'scrollX'    => true,  
                 'autoWidth'  => false,
-                'initComplete' => "function () {
-                    $('#personas-table').css('font-size', '12px');
-                    this.api().columns().every(function () {
-                        var column = this;
-                    });
-                }",
             ]);
     }
 
     protected function getColumns(): array
     {
         return [
-            Column::make('full_name')->title('Nombres y Apellidos')->name('full_name')->width('180px'),
-            Column::make('cedula_personas')->title('Cédula')->searchable(false)->width('100px'),
-            Column::make('email_personas')->title('Correo')->visible(false)->width('160px'),
-            Column::make('cohorte_nombre')->title('Cohorte')->name('cohorte_nombre')->visible(false)->searchable(false)->width('80px'),
-            Column::make('empresa')->title('Empresa')->name('empresa')->searchable(false)->width('160px'),
-            Column::make('formacion_previa')->title('Titulaciones Previas')->name('formacion_previa')->visible(false)->searchable(false)->width('200px'),
-            Column::make('titulo_pnf')->title('Título PNF a Optar')->name('titulo_pnf')->searchable(false)->width('220px'),
-            Column::make('pnf_nombre')->title('PNF')->name('pnf_nombre')->visible(false)->searchable(false)->width('160px'),
-            Column::make('seccion_nombre')->title('Sección')->visible(false)->searchable(false)->width('100px'),
-            
-            // Columnas separadas con números normales y visibles por defecto
-            Column::make('total_presentes')->title('Asistencias')->visible(true)->searchable(false)->width('90px')->addClass('text-center fw-bold text-success'),
-            Column::make('total_ausentes')->title('Faltas')->visible(true)->searchable(false)->width('80px')->addClass('text-center fw-bold text-danger'),
-            Column::make('progreso_inasistencia')->title('Tasa de Inasistencia / Riesgo')->visible(true)->searchable(false)->width('200px'),
-            
-            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width('80px')->addClass('text-center'),
+            Column::make('full_name')->title('Nombres y Apellidos')->name('full_name')->visible(true)->orderable(true)->addClass('align-middle')->width('200px'),
+            Column::make('cedula_personas')->title('Cédula')->searchable(false)->visible(true)->addClass('fw-bold align-middle')->width('100px'),
+            Column::make('email_personas')->title('Correo')->visible(false)->addClass('align-middle')->width('160px'),
+            Column::make('cohorte_nombre')->title('Cohorte')->name('cohorte_nombre')->visible(false)->searchable(false)->orderable(false)->addClass('text-center align-middle')->width('90px'),
+            Column::make('empresa')->title('Empresa')->name('empresa')->searchable(false)->orderable(false)->visible(true)->addClass('align-middle')->width('160px'),
+            Column::make('formacion_previa')->title('Titulaciones Previas')->name('formacion_previa')->visible(false)->searchable(false)->orderable(false)->addClass('align-middle')->width('200px'),
+            Column::make('titulo_pnf')->title('Título PNF a Optar')->name('titulo_pnf')->searchable(false)->orderable(false)->visible(true)->addClass('align-middle')->width('220px'),
+            Column::make('pnf_nombre')->title('PNF')->name('pnf_nombre')->visible(false)->searchable(false)->orderable(false)->addClass('align-middle')->width('160px'),
+            Column::make('seccion_nombre')->title('Sección')->visible(false)->searchable(false)->orderable(false)->addClass('align-middle')->width('100px'),
+            Column::make('total_presentes')->title('Asistencias')->visible(false)->searchable(false)->orderable(false)->width('90px')->addClass('text-center align-middle fw-bold text-success'),
+            Column::make('total_ausentes')->title('Faltas')->visible(false)->searchable(false)->orderable(false)->width('80px')->addClass('text-center align-middle fw-bold text-danger'),
+            Column::make('progreso_inasistencia')->title('Tasa de Inasistencia / Riesgo')->visible(true)->searchable(false)->orderable(false)->addClass('align-middle')->width('215px'),
+            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->visible(true)->width('80px')->addClass('text-center align-middle'),
         ];
     }
 }

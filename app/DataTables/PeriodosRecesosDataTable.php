@@ -7,7 +7,6 @@ use Yajra\DataTables\EloquentDataTable;
 use Yajra\DataTables\Html\Builder as HtmlBuilder;
 use Yajra\DataTables\Html\Column;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
-use Carbon\Carbon;
 
 class PeriodosRecesosDataTable extends BaseDataTable
 {
@@ -15,7 +14,6 @@ class PeriodosRecesosDataTable extends BaseDataTable
     {
         return EloquentDataTable::create($query)
             ->addIndexColumn()
-            
             ->addColumn('fecha', function ($periodo) {
                 $inicio = $periodo->fecha_inicio_periodo_receso;
                 $fin = $periodo->fecha_fin_periodo_receso;
@@ -39,7 +37,6 @@ class PeriodosRecesosDataTable extends BaseDataTable
 
                 return 'Del ' . $inicio->isoFormat('D [de] MMMM [de] YYYY') . ' al ' . $fin->isoFormat('D [de] MMMM [de] YYYY');
             })
-            
             ->addColumn('action', function ($periodo) {
                 return view('periodos_recesos.partials.actions', compact('periodo'))->render();
             })
@@ -47,16 +44,16 @@ class PeriodosRecesosDataTable extends BaseDataTable
             ->setRowId('id_periodo_receso');
     }
 
-   public function query(PeriodoReceso $model): EloquentBuilder
+    public function query(PeriodoReceso $model): EloquentBuilder
     {
         return $model->newQuery()->select([
             'id_periodo_receso',
             'nombre_periodo_receso',
             'fecha_inicio_periodo_receso',
             'fecha_fin_periodo_receso',
-            'nivel_periodo_receso',       // <--- ¡Añadido aquí!
-            'descripcion_periodo_receso', // <--- Añadido para asegurar datos completos
-            'suspension_actividades'      // <--- Añadido para asegurar datos completos
+            'nivel_periodo_receso',
+            'descripcion_periodo_receso',
+            'suspension_actividades'
         ]);
     }
 
@@ -73,10 +70,10 @@ class PeriodosRecesosDataTable extends BaseDataTable
     protected function getColumns(): array
     {
         return [
-            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width('10%')->addClass('text-center'),
-            Column::make('nombre_periodo_receso')->title('Nombre / Evento')->width('35%'),
-            Column::computed('fecha')->title('Fecha del Evento')->width('50%'),
-            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width('15%')->addClass('text-center'),
+            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width('10%')->addClass('text-center align-middle'),
+            Column::make('nombre_periodo_receso')->title('Nombre / Evento')->width('35%')->addClass('align-middle'),
+            Column::computed('fecha')->title('Fecha del Evento')->width('40%')->addClass('align-middle'),
+            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width('15%')->addClass('text-center align-middle'),
         ];
     }
 }

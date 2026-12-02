@@ -17,7 +17,7 @@
         <!-- Cuerpo con fondo blanco -->
         <div class="card-body bg-white py-4">
             <div class="table-responsive">
-                {!! $dataTable->table(['class' => 'table table-striped table-hover align-middle w-100', 'style' => 'width:100%;']) !!}
+                {!! $dataTable->table(['class' => 'table table-striped table-hover align-middle w-100 border', 'style' => 'width:100%;']) !!}
             </div>
         </div>
 
@@ -125,17 +125,17 @@
             // 1. Textos básicos
             modal.find('#show-nombre-periodo').text(button.data('nombre'));
 
-            // 2. Tipo de evento con colores institucionales
+            // 2. Tipo de evento con colores institucionales suaves
             var nivel = button.data('nivel');
-            var badgeClass = 'bg-secondary';
-            if (nivel === 'Académico') badgeClass = 'bg-primary';
-            else if (nivel === 'Administrativo') badgeClass = 'bg-info text-dark';
-            else if (nivel === 'Institucional') badgeClass = 'bg-dark';
-            else if (nivel === 'Feriado Nacional') badgeClass = 'bg-success';
+            var badgeClass = 'bg-secondary-subtle text-secondary-emphasis border border-secondary';
+            if (nivel === 'Académico') badgeClass = 'bg-primary-subtle text-primary-emphasis border border-primary';
+            else if (nivel === 'Administrativo') badgeClass = 'bg-info-subtle text-info-emphasis border border-info';
+            else if (nivel === 'Institucional') badgeClass = 'bg-dark-subtle text-dark-emphasis border border-dark';
+            else if (nivel === 'Feriado Nacional') badgeClass = 'bg-success-subtle text-success-emphasis border border-success';
 
             modal.find('#show-nivel-periodo')
-                .removeClass('bg-secondary bg-primary bg-info bg-dark bg-success text-dark')
-                .addClass('badge ' + badgeClass + ' px-3 py-2 fs-6 shadow-sm')
+                .attr('class', 'badge ' + badgeClass + ' text-uppercase fw-bold px-3 py-2 shadow-sm')
+                .css({ 'font-size': '0.72rem', 'letter-spacing': '0.4px' })
                 .text(nivel ? nivel : 'No especificado');
 
             // 3. Fecha formateada unificada
@@ -149,8 +149,8 @@
             // 5. Suspensión
             var suspension = button.data('suspension');
             var badge = (suspension == 1) ?
-                '<span class="badge bg-danger px-3 py-2 fs-6"><i class="bi bi-x-circle me-1"></i> Sí, se suspenden</span>' :
-                '<span class="badge bg-success px-3 py-2 fs-6"><i class="bi bi-check-circle me-1"></i> No (Día hábil)</span>';
+                '<span class="badge bg-danger-subtle text-danger-emphasis border border-danger text-uppercase fw-bold px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;"><i class="bi bi-x-circle me-1"></i> Sí, se suspenden</span>' :
+                '<span class="badge bg-success-subtle text-success-emphasis border border-success text-uppercase fw-bold px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;"><i class="bi bi-check-circle me-1"></i> No (Día hábil)</span>';
             modal.find('#show-suspension-periodo').html(badge);
         });
     });

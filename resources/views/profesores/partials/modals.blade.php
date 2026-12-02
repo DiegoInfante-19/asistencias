@@ -98,12 +98,12 @@
 
                         <div class="col-md-6">
                             <label class="form-label fw-bold small text-muted text-uppercase">Nombres <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('name_users') is-invalid @enderror" name="name_users" id="edit-name" value="{{ old('_method') == 'PUT' ? old('name_users') : '' }}" autocomplete="off" required>
+                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm text-uppercase @error('name_users') is-invalid @enderror" name="name_users" id="edit-name" value="{{ old('_method') == 'PUT' ? old('name_users') : '' }}" oninput="this.value = this.value.toUpperCase()" autocomplete="off" required>
                             <div class="invalid-feedback dynamic-feedback fw-bold"></div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold small text-muted text-uppercase">Apellidos <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('last_name_users') is-invalid @enderror" name="last_name_users" id="edit-lastname" value="{{ old('_method') == 'PUT' ? old('last_name_users') : '' }}" autocomplete="off" required>
+                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm text-uppercase @error('last_name_users') is-invalid @enderror" name="last_name_users" id="edit-lastname" value="{{ old('_method') == 'PUT' ? old('last_name_users') : '' }}" oninput="this.value = this.value.toUpperCase()" autocomplete="off" required>
                             <div class="invalid-feedback dynamic-feedback fw-bold"></div>
                         </div>
 
@@ -117,29 +117,38 @@
                             <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('phone_users') is-invalid @enderror" name="phone_users" id="edit-phone" value="{{ old('_method') == 'PUT' ? old('phone_users') : '' }}" autocomplete="off">
                             <div class="invalid-feedback dynamic-feedback fw-bold"></div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Estado <span class="text-danger">*</span></label>
-                            <select class="form-select bg-light border-secondary-subtle shadow-sm @error('status_users') is-invalid @enderror" name="status_users" id="edit-status" required>
-                                <option value="Activo" {{ old('_method') == 'PUT' && old('status_users') == 'Activo' ? 'selected' : '' }}>Activo</option>
-                                <option value="Inactivo" {{ old('_method') == 'PUT' && old('status_users') == 'Inactivo' ? 'selected' : '' }}>Inactivo</option>
-                                <option value="Suspendido" {{ old('_method') == 'PUT' && old('status_users') == 'Suspendido' ? 'selected' : '' }}>Suspendido</option>
-                            </select>
-                        </div>
-                        
-                        <!-- ROL CONDICIONAL: Si es Coordinador, ocultamos la opción de Administrador -->
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Rol del Sistema <span class="text-danger">*</span></label>
-                            <select class="form-select bg-light border-secondary-subtle shadow-sm @error('id_rol') is-invalid @enderror" name="id_rol" id="edit-rol" required style="color: black;">
-                                <option value="" disabled>Seleccione un rol...</option>
-                                @foreach($roles as $role)
-                                    @if(auth()->user()->isCoordinador() && (int)$role->id_rol === App\Models\User::ROLE_ADMINISTRADOR)
-                                        @continue
-                                    @endif
-                                    <option value="{{ $role->id_rol }}" {{ old('_method') == 'PUT' && old('id_rol') == $role->id_rol ? 'selected' : '' }}>{{ $role->nombre_rol }}</option>
-                                @endforeach
-                            </select>
-                            <div class="invalid-feedback dynamic-feedback fw-bold"></div>
-                        </div>
+
+                        @if(auth()->user()->isAdmin())
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Estado <span class="text-danger">*</span></label>
+                                <select class="form-select bg-light border-secondary-subtle shadow-sm @error('status_users') is-invalid @enderror" name="status_users" id="edit-status" required>
+                                    <option value="Activo" {{ old('_method') == 'PUT' && old('status_users') == 'Activo' ? 'selected' : '' }}>Activo</option>
+                                    <option value="Inactivo" {{ old('_method') == 'PUT' && old('status_users') == 'Inactivo' ? 'selected' : '' }}>Inactivo</option>
+                                    <option value="Suspendido" {{ old('_method') == 'PUT' && old('status_users') == 'Suspendido' ? 'selected' : '' }}>Suspendido</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Rol del Sistema <span class="text-danger">*</span></label>
+                                <select class="form-select bg-light border-secondary-subtle shadow-sm @error('id_rol') is-invalid @enderror" name="id_rol" id="edit-rol" required style="color: black;">
+                                    <option value="" disabled>Seleccione un rol...</option>
+                                    @foreach($roles as $role)
+                                        <option value="{{ $role->id_rol }}" {{ old('_method') == 'PUT' && old('id_rol') == $role->id_rol ? 'selected' : '' }}>{{ $role->nombre_rol }}</option>
+                                    @endforeach
+                                </select>
+                                <div class="invalid-feedback dynamic-feedback fw-bold"></div>
+                            </div>
+                        @else
+                            <input type="hidden" name="id_rol" id="edit-rol" value="{{ App\Models\User::ROLE_PROFESOR }}">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Estado <span class="text-danger">*</span></label>
+                                <select class="form-select bg-light border-secondary-subtle shadow-sm @error('status_users') is-invalid @enderror" name="status_users" id="edit-status" required>
+                                    <option value="Activo" {{ old('_method') == 'PUT' && old('status_users') == 'Activo' ? 'selected' : '' }}>Activo</option>
+                                    <option value="Inactivo" {{ old('_method') == 'PUT' && old('status_users') == 'Inactivo' ? 'selected' : '' }}>Inactivo</option>
+                                    <option value="Suspendido" {{ old('_method') == 'PUT' && old('status_users') == 'Suspendido' ? 'selected' : '' }}>Suspendido</option>
+                                </select>
+                            </div>
+                        @endif
                     </div>
                 </form>
             </div>
@@ -156,7 +165,7 @@
 </div>
 
 <!-- ========================================== -->
-<!-- MODAL: REGISTRAR PROFESOR                  -->
+<!-- MODAL: REGISTRAR PROFESOR / USUARIO        -->
 <!-- ========================================== -->
 <div class="modal fade" id="createUserModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="createUserModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -164,7 +173,7 @@
 
             <div class="modal-header bg-white border-bottom">
                 <h1 class="modal-title fs-5 text-dark" id="createUserModalLabel" style="font-weight: 500;">
-                    <i class="bi bi-person-plus text-success me-2"></i> Registrar Profesor
+                    <i class="bi bi-person-plus text-success me-2"></i> {{ auth()->user()->isAdmin() ? 'Registrar Usuario' : 'Registrar Profesor' }}
                 </h1>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -189,39 +198,48 @@
 
                         <div class="col-md-6">
                             <label class="form-label fw-bold small text-muted text-uppercase">Nombres <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('name_users') is-invalid @enderror" name="name_users" value="{{ old('origen') == 'modal' ? old('name_users') : '' }}" autocomplete="off" required>
+                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm text-uppercase @error('name_users') is-invalid @enderror" name="name_users" value="{{ old('origen') == 'modal' ? old('name_users') : '' }}" oninput="this.value = this.value.toUpperCase()" autocomplete="off" required>
                             <div class="invalid-feedback dynamic-feedback fw-bold"></div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold small text-muted text-uppercase">Apellidos <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('last_name_users') is-invalid @enderror" name="last_name_users" value="{{ old('origen') == 'modal' ? old('last_name_users') : '' }}" autocomplete="off" required>
+                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm text-uppercase @error('last_name_users') is-invalid @enderror" name="last_name_users" value="{{ old('origen') == 'modal' ? old('last_name_users') : '' }}" oninput="this.value = this.value.toUpperCase()" autocomplete="off" required>
                             <div class="invalid-feedback dynamic-feedback fw-bold"></div>
                         </div>
 
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Cédula <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('cedula_users') is-invalid @enderror" name="cedula_users" value="{{ old('origen') == 'modal' ? old('cedula_users') : '' }}" autocomplete="off" required>
-                            <div class="invalid-feedback dynamic-feedback fw-bold"></div>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Teléfono</label>
-                            <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('phone_users') is-invalid @enderror" name="phone_users" value="{{ old('origen') == 'modal' ? old('phone_users') : '' }}" autocomplete="off" pattern="^\d{10,11}$">
-                            <div class="invalid-feedback dynamic-feedback fw-bold"></div>
-                        </div>
-                        
-                        <!-- ROL CONDICIONAL: Si es Coordinador, omitimos el rol Administrador -->
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold small text-muted text-uppercase">Rol del Sistema <span class="text-danger">*</span></label>
-                            <select class="form-select bg-light border-secondary-subtle shadow-sm @error('id_rol') is-invalid @enderror" name="id_rol" required style="color: black;">
-                                <option value="" disabled {{ !old('id_rol') ? 'selected' : '' }}>Seleccione un rol...</option>
-                                @foreach($roles as $role)
-                                    @if(auth()->user()->isCoordinador() && (int)$role->id_rol === App\Models\User::ROLE_ADMINISTRADOR)
-                                        @continue
-                                    @endif
-                                    <option value="{{ $role->id_rol }}" {{ old('origen') == 'modal' && old('id_rol') == $role->id_rol ? 'selected' : '' }}>{{ $role->nombre_rol }}</option>
-                                @endforeach
-                            </select>
-                        </div>
+                        @if(auth()->user()->isAdmin())
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Cédula <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('cedula_users') is-invalid @enderror" name="cedula_users" value="{{ old('origen') == 'modal' ? old('cedula_users') : '' }}" autocomplete="off" required>
+                                <div class="invalid-feedback dynamic-feedback fw-bold"></div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Teléfono</label>
+                                <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('phone_users') is-invalid @enderror" name="phone_users" value="{{ old('origen') == 'modal' ? old('phone_users') : '' }}" autocomplete="off" pattern="^\d{10,11}$">
+                                <div class="invalid-feedback dynamic-feedback fw-bold"></div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Rol del Sistema <span class="text-danger">*</span></label>
+                                <select class="form-select bg-light border-secondary-subtle shadow-sm @error('id_rol') is-invalid @enderror" name="id_rol" required style="color: black;">
+                                    <option value="" disabled {{ !old('id_rol') ? 'selected' : '' }}>Seleccione un rol...</option>
+                                    @foreach($roles as $role)
+                                        <option value="{{ $role->id_rol }}" {{ old('origen') == 'modal' && old('id_rol') == $role->id_rol ? 'selected' : '' }}>{{ $role->nombre_rol }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @else
+                            <input type="hidden" name="id_rol" value="{{ App\Models\User::ROLE_PROFESOR }}">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Cédula <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('cedula_users') is-invalid @enderror" name="cedula_users" value="{{ old('origen') == 'modal' ? old('cedula_users') : '' }}" autocomplete="off" required>
+                                <div class="invalid-feedback dynamic-feedback fw-bold"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Teléfono</label>
+                                <input type="text" class="form-control bg-light border-secondary-subtle shadow-sm @error('phone_users') is-invalid @enderror" name="phone_users" value="{{ old('origen') == 'modal' ? old('phone_users') : '' }}" autocomplete="off" pattern="^\d{10,11}$">
+                                <div class="invalid-feedback dynamic-feedback fw-bold"></div>
+                            </div>
+                        @endif
 
                         <div class="col-md-6">
                             <label class="form-label fw-bold small text-muted text-uppercase">Contraseña <span class="text-danger">*</span></label>
@@ -248,6 +266,7 @@
         </div>
     </div>
 </div>
+
 <!-- ========================================== -->
 <!-- MODAL: CAMBIAR CONTRASEÑA DE USUARIO       -->
 <!-- ========================================== -->
@@ -266,7 +285,6 @@
                     @method('PUT')
                     <input type="hidden" name="change_pwd_url" id="change_pwd_url" value="{{ old('change_pwd_url') }}">
                     
-                    <!-- Tarjeta informativa del usuario seleccionado -->
                     <div class="mb-4 p-3 bg-light border rounded-3 shadow-sm d-flex align-items-center">
                         <div class="fs-3 text-primary me-3">
                             <i class="bi bi-person-badge-fill"></i>

@@ -10,7 +10,7 @@
         <thead class="table-light">
             <tr>
                 <th style="width: 60px;">#</th>
-                <th class="text-start">Empresa Alianda</th>
+                <th class="text-start">Empresa Aliada</th>
                 <th>Tipo de Relación Académica</th>
                 <th class="text-start">Observación del Convenio</th>
                 <th style="width: 100px;">Acción</th>
@@ -24,8 +24,8 @@
                     {{ $vinculo->empresa->nombre_empresa }}
                 </td>
                 <td>
-                    <span class="text-dark">
-                        "{{ $vinculo->tipo_relacion }}"
+                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary text-uppercase fw-bold px-2 py-1" style="font-size: 0.72rem; letter-spacing: 0.4px;">
+                        {{ $vinculo->tipo_relacion }}
                     </span>
                 </td>
                 <td class="text-start text-wrap" style="max-width: 300px;">
@@ -35,7 +35,6 @@
                     <form action="{{ route('pnfs.empresas.destroy', $vinculo->id_empresa_pnf) }}" method="POST" class="m-0 p-0 form-desvincular-empresa">
                         @csrf
                         @method('DELETE')
-                        <!-- Botón Original Restaurado -->
                         <button type="submit" class="btn-accion-desvinculacion btn btn-danger shadow-sm btn-sm" title="Romper Convenio con Empresa">
                             Remover
                         </button>

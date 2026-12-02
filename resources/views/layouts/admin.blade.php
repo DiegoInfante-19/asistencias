@@ -3,7 +3,7 @@
 
 <head><!--begin::Head-->
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-  <title>SATAE</title>
+  <title>SISCAA</title>
 
   <!-- Token CSRF OBLIGATORIO para peticiones AJAX de jQuery -->
   <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -16,7 +16,7 @@
   <!--end::Accessibility Meta Tags-->
 
   <!--begin::Primary Meta Tags-->
-  <meta name="title" content="SATAE" />
+  <meta name="title" content="SISCAA" />
   <meta name="author" content="ColorlibHQ" />
   <meta name="description" content="AdminLTE is a Free Bootstrap 5 Admin Dashboard..." />
   <!--end::Primary Meta Tags-->
@@ -53,7 +53,7 @@
       <div class="sidebar-brand">
         <a href="{{ route('admin.index') }}" class="brand-link">
           <img src="{{ asset('images/upt_logo-modified.png') }}" alt="Logo" class="brand-image opacity-75 shadow" />
-          <span class="brand-text fw-light">SATAE</span>
+          <span class="brand-text fw-light">SISCAA</span>
         </a>
       </div>
 

@@ -31,36 +31,54 @@ class Persona extends Model
         'continua_estudios'
     ];
 
-    /**
+    protected static function booted()
+    {
+        static::updating(function ($persona) {
+            // La cohorte de ingreso es histórica e inmutable una vez asignada
+            if ($persona->isDirty('id_cohortes') && !is_null($persona->getOriginal('id_cohortes'))) {
+                $persona->id_cohortes = $persona->getOriginal('id_cohortes');
+            }
+        });
+    }
+
+   /**
      * ==========================================
-     * MUTADORES (Fuerzan las mayúsculas a nivel de BD)
+     * MUTADORES (Fuerzan mayúsculas UTF-8 y limpian espacios)
      * ==========================================
      */
     protected function primerNombrePersonas(): Attribute
     {
         return Attribute::make(
-            set: fn ($value) => $value ? Str::upper($value) : null,
+            set: fn ($value) => $value !== null && trim((string) $value) !== ''
+                ? Str::upper(preg_replace('/\s+/', ' ', trim((string) $value)))
+                : null,
         );
     }
 
     protected function segundoNombrePersonas(): Attribute
     {
         return Attribute::make(
-            set: fn ($value) => $value ? Str::upper($value) : null,
+            set: fn ($value) => $value !== null && trim((string) $value) !== ''
+                ? Str::upper(preg_replace('/\s+/', ' ', trim((string) $value)))
+                : null,
         );
     }
 
     protected function primerApellidoPersonas(): Attribute
     {
         return Attribute::make(
-            set: fn ($value) => $value ? Str::upper($value) : null,
+            set: fn ($value) => $value !== null && trim((string) $value) !== ''
+                ? Str::upper(preg_replace('/\s+/', ' ', trim((string) $value)))
+                : null,
         );
     }
 
     protected function segundoApellidoPersonas(): Attribute
     {
         return Attribute::make(
-            set: fn ($value) => $value ? Str::upper($value) : null,
+            set: fn ($value) => $value !== null && trim((string) $value) !== ''
+                ? Str::upper(preg_replace('/\s+/', ' ', trim((string) $value)))
+                : null,
         );
     }
 

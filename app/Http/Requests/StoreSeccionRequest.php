@@ -24,7 +24,7 @@ class StoreSeccionRequest extends FormRequest
             'nombre_seccion'  => [
                 'required', 
                 'string', 
-                'max:50',
+                'max:100',
                 Rule::unique('secciones')->where(function ($query) {
                     return $query->where('id_periodo', $this->id_periodo);
                 })

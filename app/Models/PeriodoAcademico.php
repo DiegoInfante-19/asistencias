@@ -3,20 +3,19 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Carbon\Carbon; // <-- Importamos Carbon
-use App\Models\PeriodoReceso; // <-- Importamos el modelo de Recesos
+use Carbon\Carbon;
+use App\Models\PeriodoReceso;
 
 class PeriodoAcademico extends Model
 {
     protected $table = 'periodos_academicos';
     protected $primaryKey = 'id_periodo';
-    
+
     protected $fillable = [
-        'id_cohortes', 
-        'fecha_inicio', 
-        'fecha_fin', 
+        'nombre_periodo',
+        'fecha_inicio',
+        'fecha_fin',
         'estatus_periodo'
     ];
 
@@ -25,14 +24,36 @@ class PeriodoAcademico extends Model
         'fecha_fin'    => 'date',
     ];
 
-    public function cohorte(): BelongsTo
+    /**
+     * Cohortes que iniciaron formalmente en este período académico (puede ser 0, 1 o varias).
+     */
+    public function cohortesIniciadas(): HasMany
     {
-        return $this->belongsTo(Cohorte::class, 'id_cohortes', 'id_cohortes');
+        return $this->hasMany(Cohorte::class, 'id_periodo_inicio', 'id_periodo');
     }
 
+    /**
+     * Secciones ofertadas durante este año escolar.
+     */
     public function secciones(): HasMany
     {
         return $this->hasMany(Seccion::class, 'id_periodo', 'id_periodo');
+    }
+
+    /**
+     * Accessor seguro para obtener el nombre del período académico.
+     */
+    public function getNombrePeriodoAttribute($value): string
+    {
+        if (!empty($value)) {
+            return $value;
+        }
+
+        if ($this->fecha_inicio && $this->fecha_fin) {
+            return $this->fecha_inicio->format('Y') . '-' . $this->fecha_fin->format('Y');
+        }
+
+        return 'Período #' . $this->id_periodo;
     }
 
     /**
@@ -40,14 +61,14 @@ class PeriodoAcademico extends Model
      */
     protected static function booted()
     {
-        // 1. Cuando se CREA un nuevo periodo académico
+        // 1. Cuando se CREA un nuevo período académico
         static::created(function ($periodo) {
             $periodo->sincronizarRecesosGenerales();
         });
 
-        // 2. Cuando se ACTUALIZA un periodo académico existente
+        // 2. Cuando se ACTUALIZA un período académico existente
         static::updated(function ($periodo) {
-            // Sincronización del estatus con las secciones
+            // Sincronización del estatus con las secciones del período
             if ($periodo->isDirty('estatus_periodo')) {
                 $estatusSeccion = $periodo->estatus_periodo === 'Activo' ? 'Activa' : 'Inactiva';
                 foreach ($periodo->secciones as $seccion) {
@@ -57,7 +78,7 @@ class PeriodoAcademico extends Model
                 }
             }
 
-            // Si se actualizaron explícitamente las FECHAS del periodo, volvemos a sincronizar los recesos
+            // Si se actualizaron explícitamente las FECHAS del período, volvemos a sincronizar los recesos
             if ($periodo->isDirty(['fecha_inicio', 'fecha_fin'])) {
                 $periodo->sincronizarRecesosGenerales();
             }
@@ -65,7 +86,7 @@ class PeriodoAcademico extends Model
     }
 
     /**
-     * LÓGICA DE NEGOCIO: Ajusta los años (y fechas lunares) de los Periodos de Receso
+     * LÓGICA DE NEGOCIO: Ajusta los años (y fechas lunares) de los Períodos de Receso
      */
     public function sincronizarRecesosGenerales()
     {
@@ -78,32 +99,30 @@ class PeriodoAcademico extends Model
         foreach ($recesos as $receso) {
             $inicioReceso = Carbon::parse($receso->fecha_inicio_periodo_receso);
             $finReceso = Carbon::parse($receso->fecha_fin_periodo_receso);
-            
+
             // LÓGICA DE ASIGNACIÓN DE AÑO:
             // Agosto a Diciembre -> Año de Inicio | Enero a Julio -> Año de Fin
             $mes = $inicioReceso->month;
             $yearObjetivo = ($mes >= 8) ? $yearInicio : $yearFin;
-            
-            // === TIPO 2: RECESOS MÓVILES (Calculo Lunar) ===
+
+            // === TIPO 2: RECESOS MÓVILES (Cálculo Lunar) ===
             if ($receso->tipo_receso == '2') {
                 $nombre = mb_strtolower($receso->nombre_periodo_receso);
-                
+
                 if (str_contains($nombre, 'semana santa')) {
-                    // La Semana Santa es de Lunes a Viernes antes del Domingo de Resurrección
                     $easter = Carbon::createFromTimestamp(easter_date($yearObjetivo));
                     $receso->fecha_inicio_periodo_receso = $easter->copy()->subDays(6)->format('Y-m-d');
                     $receso->fecha_fin_periodo_receso = $easter->copy()->subDays(2)->format('Y-m-d');
                     $receso->save();
-                    continue; // Pasamos al siguiente receso
+                    continue;
                 }
-                
+
                 if (str_contains($nombre, 'carnaval')) {
-                    // La Semana de Carnaval es 48 días exactos antes del Domingo de Resurrección
                     $easter = Carbon::createFromTimestamp(easter_date($yearObjetivo));
-                    $receso->fecha_inicio_periodo_receso = $easter->copy()->subDays(48)->format('Y-m-d'); // Lunes
-                    $receso->fecha_fin_periodo_receso = $easter->copy()->subDays(44)->format('Y-m-d'); // Viernes
+                    $receso->fecha_inicio_periodo_receso = $easter->copy()->subDays(48)->format('Y-m-d');
+                    $receso->fecha_fin_periodo_receso = $easter->copy()->subDays(44)->format('Y-m-d');
                     $receso->save();
-                    continue; // Pasamos al siguiente receso
+                    continue;
                 }
             }
 
@@ -111,7 +130,6 @@ class PeriodoAcademico extends Model
             $inicioReceso->year = $yearObjetivo;
             $finReceso->year = $yearObjetivo;
 
-            // Blindaje para Años Bisiestos: Si el receso caía 29 de feb y el nuevo año no es bisiesto
             if ($mes == 2 && $inicioReceso->day == 29 && !$inicioReceso->isLeapYear()) {
                 $inicioReceso->day = 28;
             }

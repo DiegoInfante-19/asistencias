@@ -14,45 +14,34 @@ use App\Http\Requests\VincularTituloPnfRequest;
 use App\Http\Requests\UpdateTituloPnfRequest;
 use App\Http\Requests\VincularEmpresaPnfRequest;
 use Illuminate\Database\QueryException;
-use Illuminate\Http\Request; // <-- ¡ESTA ERA LA IMPORTACIÓN QUE FALTABA!
+use Illuminate\Http\Request;
 use App\Services\Analytics\AttendanceHierarchyService;
 
 class PnfController extends Controller
 {
-    /**
-     * Muestra el catálogo de PNFs.
-     */
-   public function index(PnfsDataTable $dataTable, AttendanceHierarchyService $hierarchyService, Request $request)
-{
-    // Si es una petición AJAX para refrescar la jerarquía del acordeón con los filtros aplicados
-    if ($request->ajax() && $request->has('get_jerarquia')) {
-        return response()->json([
-            'jerarquia' => $hierarchyService->obtenerJerarquiaPnfEmpresas($request)
-        ]);
+    public function index(PnfsDataTable $dataTable, AttendanceHierarchyService $hierarchyService, Request $request)
+    {
+        if ($request->ajax() && $request->has('get_jerarquia')) {
+            return response()->json([
+                'jerarquia' => $hierarchyService->obtenerJerarquiaPnfEmpresas($request)
+            ]);
+        }
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return $dataTable->ajax();
+        }
+
+        $cohortes  = \App\Models\Cohorte::orderBy('numero_cohorte')->get();
+        $pnfs      = Pnf::where('vigencia_pnf', true)->orderBy('nombre_pnf')->get();
+        $empresas  = \App\Models\Empresa::orderBy('nombre_empresa')->get();
+        $periodos  = \App\Models\PeriodoAcademico::with('cohortesIniciadas')->orderBy('fecha_inicio', 'desc')->get();
+        $secciones = \App\Models\Seccion::activasParaAsignacion()->orderBy('nombre_seccion')->get();
+
+        $jerarquiaPnf = $hierarchyService->obtenerJerarquiaPnfEmpresas($request);
+
+        return $dataTable->render('pnfs.index', compact('cohortes', 'pnfs', 'empresas', 'periodos', 'secciones', 'jerarquiaPnf'));
     }
 
-    // Blindaje para responder con JSON si es una petición asíncrona de DataTables
-    if ($request->ajax() || $request->wantsJson()) {
-        return $dataTable->ajax();
-    }
-
-    // Carga de catálogos para llenar el panel de filtros universales
-    $cohortes  = \App\Models\Cohorte::orderBy('numero_cohorte')->get();
-    $pnfs      = Pnf::where('vigencia_pnf', true)->orderBy('nombre_pnf')->get();
-    $empresas  = \App\Models\Empresa::orderBy('nombre_empresa')->get();
-    $periodos  = \App\Models\PeriodoAcademico::with('cohorte')->orderBy('fecha_inicio', 'desc')->get();
-    $secciones = \App\Models\Seccion::activasParaAsignacion()->orderBy('nombre_seccion')->get();
-
-    // Obtenemos la estructura jerárquica consolidada (PNF -> Empresas -> Meses)
-    $jerarquiaPnf = $hierarchyService->obtenerJerarquiaPnfEmpresas($request);
-
-    // AQUÍ ESTABA EL DETALLE: Debemos pasar $dataTable utilizando ->render() junto con las variables
-    return $dataTable->render('pnfs.index', compact('cohortes', 'pnfs', 'empresas', 'periodos', 'secciones', 'jerarquiaPnf'));
-}
-
-    /**
-     * Guarda un nuevo PNF.
-     */
     public function store(StorePnfRequest $request)
     {
         Pnf::create($request->validated());
@@ -61,9 +50,6 @@ class PnfController extends Controller
             ->with('success', 'PNF registrado correctamente.');
     }
 
-    /**
-     * Actualiza un PNF existente.
-     */
     public function update(UpdatePnfRequest $request, $id)
     {
         $pnf = Pnf::findOrFail($id);
@@ -78,9 +64,6 @@ class PnfController extends Controller
             ->with('success', 'PNF actualizado correctamente.');
     }
 
-    /**
-     * Elimina un PNF (protegido contra restricciones de clave foránea).
-     */
     public function destroy($id)
     {
         try {
@@ -94,10 +77,6 @@ class PnfController extends Controller
                 ->with('error', 'No se puede eliminar este PNF porque tiene acreditaciones, profesores o empresas vinculadas.');
         }
     }
-
-    /* =====================================================================
-        MÉTODOS DEL DASHBOARD (VISTA SHOW Y VINCULACIONES)
-       ===================================================================== */
 
     public function show($id)
     {
@@ -115,11 +94,10 @@ class PnfController extends Controller
     public function vincularTitulo(VincularTituloPnfRequest $request, $id)
     {
         try {
-            TituloPnf::create([
-                'id_pnf' => $id,
-                'id_titulo' => $request->id_titulo,
-                'nombre_titulo_pnf' => $request->nombre_titulo_pnf
-            ]);
+            $datos = $request->validated();
+            $datos['id_pnf'] = $id;
+
+            TituloPnf::create($datos);
 
             return redirect()->route('pnfs.show', $id)
                 ->with('success', 'Título vinculado correctamente al PNF.');
@@ -157,9 +135,9 @@ class PnfController extends Controller
     {
         try {
             EmpresaPnf::create([
-                'id_pnf' => $id,
-                'id_empresa' => $request->id_empresa,
-                'tipo_relacion' => $request->tipo_relacion,
+                'id_pnf'                  => $id,
+                'id_empresa'              => $request->id_empresa,
+                'tipo_relacion'           => $request->tipo_relacion,
                 'observacion_empresa_pnf' => $request->observacion_empresa_pnf
             ]);
 

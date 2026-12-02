@@ -1,25 +1,23 @@
 @php
     $estadoNormalizado = $estadoActual instanceof \App\Enums\EstadoAsistencia ? $estadoActual->value : strtolower($estadoActual ?? 'ignorar');
     
-    // REGRESAMOS A LOS COLORES SÓLIDOS CLÁSICOS
     $badgeClass = match($estadoNormalizado) {
-        'presente' => 'bg-success',
-        'ausente'  => 'bg-danger',
-        'justificada', 'justificado' => 'bg-warning text-dark',
-        'tarde'    => 'bg-info text-dark',
-        'ignorar'  => 'bg-primary',
-        default => 'bg-secondary'
+        'presente' => 'bg-success-subtle text-success-emphasis border border-success',
+        'ausente'  => 'bg-danger-subtle text-danger-emphasis border border-danger',
+        'justificada', 'justificado' => 'bg-warning-subtle text-warning-emphasis border border-warning',
+        'tarde'    => 'bg-info-subtle text-info-emphasis border border-info',
+        'ignorar'  => 'bg-primary-subtle text-primary-emphasis border border-primary',
+        default => 'bg-secondary-subtle text-secondary-emphasis border border-secondary'
     };
     $badgeText = $estadoNormalizado === 'ignorar' ? 'Ignorado' : ucfirst($estadoNormalizado);
-    $badgeIcon = $estadoNormalizado === 'ignorar' ? '<i class="bi bi-dash-circle me-1"></i>' : '';
 @endphp
 
 <div class="fila-estudiante d-inline-block" data-inscripcion="{{ $inscripcion->id_inscripcion_seccion }}" data-estado-original="{{ $estadoNormalizado }}">
     
-    <!-- MODO LECTURA: Badge Sólido -->
+    <!-- MODO LECTURA: Badge Estándar -->
     <div class="modo-lectura text-center {{ !$puedeEditar || $tieneAsistencia ? '' : 'd-none' }}">
-        <span class="badge {{ $badgeClass }} fs-6 px-3 py-2" style="min-width: 120px;">
-            {!! $badgeIcon !!}{{ $badgeText }}
+        <span class="badge {{ $badgeClass }} text-uppercase fw-bold px-3 py-2" style="min-width: 120px; font-size: 0.72rem; letter-spacing: 0.4px;">
+            {{ $badgeText }}
         </span>
     </div>
 

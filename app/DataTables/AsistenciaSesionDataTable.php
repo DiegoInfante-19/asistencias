@@ -3,28 +3,38 @@
 namespace App\DataTables;
 
 use App\Models\InscripcionSeccion;
-use App\Models\Sesion; 
+use App\Models\Profesor;
+use App\Models\Sesion;
 use Yajra\DataTables\EloquentDataTable;
 use Yajra\DataTables\Html\Builder as HtmlBuilder;
 use Yajra\DataTables\Html\Column;
+use Yajra\DataTables\Html\Button;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 
 class AsistenciaSesionDataTable extends BaseDataTable
 {
     protected $idSesion;
     protected $idSeccion;
-    protected $idPnfSeccion;
+    protected array $idsPnfSeccion = [];
     protected $asistenciasRegistradas = [];
     protected $puedeEditar = true;
+    protected ?Profesor $profesorFiltro = null;
 
-    public function withSesionData(int $idSesion, int $idSeccion, int $idPnfSeccion, array $asistenciasRegistradas, bool $puedeEditar): self
-    {
+    public function withSesionData(
+        int $idSesion,
+        int $idSeccion,
+        array $idsPnfSeccion,
+        array $asistenciasRegistradas,
+        bool $puedeEditar,
+        ?Profesor $profesorFiltro = null
+    ): self {
         $this->idSesion = $idSesion;
         $this->idSeccion = $idSeccion;
-        $this->idPnfSeccion = $idPnfSeccion;
+        $this->idsPnfSeccion = $idsPnfSeccion;
         $this->asistenciasRegistradas = $asistenciasRegistradas;
-        
+        $this->profesorFiltro = $profesorFiltro;
+
         $sesion = Sesion::with('seccion')->find($idSesion);
         if ($sesion && $sesion->seccion && !$sesion->seccion->estaActiva()) {
             $this->puedeEditar = false;
@@ -40,17 +50,19 @@ class AsistenciaSesionDataTable extends BaseDataTable
         return EloquentDataTable::create($query)
             ->addIndexColumn()
             ->addColumn('cedula_personas', function ($inscripcion) {
-                return '<span class="text-dark">V-' . e($inscripcion->persona->cedula_personas ?? 'S/C') . '</span>';
+                return '<span class="fw-bold text-dark">V-' . e($inscripcion->persona->cedula_personas ?? 'S/C') . '</span>';
             })
             ->addColumn('estudiante_nombre', function ($inscripcion) {
-                return '<span class="fw-medium text-dark">' . e($inscripcion->persona->nombre_completo ?? 'N/D') . '</span>';
+                $nombre = $inscripcion->persona->nombre_completo ?? 'N/D';
+                $sexo = $inscripcion->persona->sexo_personas ?? null;
+                return $this->renderGenderBadge($nombre, $sexo);
             })
             ->addColumn('cohorte', function ($inscripcion) {
                 $numeroCohorte = $inscripcion->persona->cohorte->numero_cohorte ?? 'N/D';
-                return '<span class="badge bg-light text-dark border px-2 py-1">' . e($numeroCohorte) . '</span>';
+                return $this->renderEntityBadge($numeroCohorte);
             })
             ->addColumn('estado_asistencia', function ($inscripcion) {
-                $estadoRegistrado = $this->asistenciasRegistradas[$inscripcion->id_inscripcion_seccion] ?? 'ignorar';                
+                $estadoRegistrado = $this->asistenciasRegistradas[$inscripcion->id_inscripcion_seccion] ?? 'ignorar';
                 if ($estadoRegistrado instanceof \App\Enums\EstadoAsistencia) {
                     $estadoActual = $estadoRegistrado->value;
                 } else {
@@ -71,9 +83,10 @@ class AsistenciaSesionDataTable extends BaseDataTable
     public function query(InscripcionSeccion $model): EloquentBuilder
     {
         return $model->newQuery()
-            ->with(['persona.cohorte']) 
+            ->with(['persona.cohorte'])
             ->where('id_seccion', $this->idSeccion)
             ->where('estatus_inscripcion', 'Activo')
+            ->paraProfesor($this->profesorFiltro, $this->idsPnfSeccion)
             ->select('inscripciones_secciones.*');
     }
 
@@ -84,14 +97,28 @@ class AsistenciaSesionDataTable extends BaseDataTable
 
     public function html(): HtmlBuilder
     {
+        $user = Auth::user();
+        $esDirectivo = $user && ($user->isAdmin() || $user->isCoordinador());
+
+        $buttons = [];
+
+        if ($esDirectivo) {
+            $buttons = [
+                Button::make('excel')->text('<i class="bi bi-file-earmark-excel"></i> Excel')->addClass('btn btn-success btn-sm shadow-sm'),
+                Button::make('pdf')->text('<i class="bi bi-file-earmark-pdf"></i> PDF')->addClass('btn btn-danger btn-sm shadow-sm'),
+                Button::make('print')->text('<i class="bi bi-printer"></i> Imprimir')->addClass('btn btn-secondary btn-sm shadow-sm'),
+            ];
+        }
+
         return $this->sharedHtmlBuilder()
             ->ajax([
                 'url' => route('sesiones.show', $this->idSesion),
             ])
             ->orderBy(2, 'asc')
+            ->buttons($buttons)
             ->parameters([
-                'paging'    => false, 
-                'info'      => false,
+                'paging'     => false,
+                'info'       => false,
                 'responsive' => false,
                 'autoWidth'  => false,
                 'scrollX'    => true,
@@ -100,7 +127,6 @@ class AsistenciaSesionDataTable extends BaseDataTable
 
     protected function getColumns(): array
     {
-        // Se definieron anchos precisos. La columna de nombre no tiene ancho para que ocupe todo el espacio libre restante.
         return [
             Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->addClass('text-center align-middle')->width(40),
             Column::make('cedula_personas')->title('Cédula')->addClass('align-middle')->width(110),

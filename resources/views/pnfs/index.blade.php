@@ -116,7 +116,7 @@
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             
-            <!-- Cabecera Limpia y Blanca (Igual que tus otros modales) -->
+            <!-- Cabecera Limpia y Blanca -->
             <div class="modal-header bg-white border-bottom">
                 <h1 class="modal-title fs-5 text-dark" id="modalPdfViewerLabel" style="font-weight: 500;">
                     <i class="bi bi-file-earmark-pdf text-danger me-2"></i> Vista Previa del Reporte PDF
@@ -127,7 +127,6 @@
             <!-- Cuerpo del Modal con Contenedor Limpio -->
             <div class="modal-body bg-white p-3">
                 <div class="border rounded shadow-inner overflow-hidden bg-light" style="height: 75vh;">
-                    <!-- El iframe se cargará dinámicamente vía JavaScript -->
                     <iframe id="pdfIframe" src="" style="width: 100%; height: 100%; border: none;"></iframe>
                 </div>
             </div>
@@ -197,9 +196,19 @@
         let jerarquiaData = @json($jerarquiaPnf ?? []);
         let debounceTimer = null;
 
-        const table = $('#pnfs-table').DataTable();
+        // Obtener la instancia de DataTables ya creada por Yajra sin reinicializarla
+        function getPnfsTable() {
+            if (window.LaravelDataTables && window.LaravelDataTables['pnfs-table']) {
+                return window.LaravelDataTables['pnfs-table'];
+            }
+            if ($.fn.DataTable.isDataTable('#pnfs-table')) {
+                return $('#pnfs-table').DataTable();
+            }
+            return null;
+        }
 
-        table.on('preXhr.dt', function(e, settings, data) {
+        // Adjuntar filtros antes de cada petición AJAX
+        $('#pnfs-table').on('preXhr.dt', function(e, settings, data) {
             data.pnf = $('#filtro_pnf').val();
             data.seccion = $('#filtro_seccion').val();
             data.empresa = $('#filtro_empresa').val();
@@ -213,7 +222,10 @@
                 empresa: $('#filtro_empresa').val()
             }, function(res) {
                 jerarquiaData = res.jerarquia || [];
-                table.ajax.reload(null, false);
+                const table = getPnfsTable();
+                if (table) {
+                    table.ajax.reload(null, false);
+                }
             });
         }
 
@@ -233,17 +245,14 @@
             e.preventDefault();
             
             let tipoReporte = $(this).data('tipo');   // 'pnfs', 'empresas', 'estudiantes'
-            let formato = $(this).data('formato');        // 'pdf', 'excel'
+            let formato = $(this).data('formato');    // 'pdf', 'excel'
             
-            // Obtener los filtros actualmente seleccionados por el usuario
             let pnf = $('#filtro_pnf').val() || '';
             let seccion = $('#filtro_seccion').val() || '';
             let empresa = $('#filtro_empresa').val() || '';
 
-            // Construir la URL hacia el backend
             let url = `{{ url('/reportes/analitica-asistencias') }}?tipo=${tipoReporte}&formato=${formato}&pnf=${pnf}&seccion=${seccion}&empresa=${empresa}`;
             
-            // Si es EXCEL, descargamos directamente
             if (formato === 'excel') {
                 Swal.fire({
                     title: 'Generando Excel...',
@@ -252,11 +261,10 @@
                     timer: 2000,
                     showConfirmButton: false
                 });
-                window.location.href = url; // Descarga limpia sin abrir pestañas
+                window.location.href = url;
                 return;
             }
 
-            // Si es PDF, lo mostramos dentro del Modal con un visor integrado
             Swal.fire({
                 title: 'Generando PDF...',
                 text: 'Renderizando el reporte...',
@@ -267,7 +275,6 @@
                 }
             });
 
-            // Petición AJAX para obtener el PDF como Blob e incrustarlo en el iframe
             fetch(url)
                 .then(response => {
                     if (!response.ok) throw new Error('No se pudo generar el reporte PDF.');
@@ -276,14 +283,8 @@
                 .then(blob => {
                     Swal.close();
                     let blobUrl = URL.createObjectURL(blob);
-                    
-                    // Asignar el enlace del blob al iframe del modal
                     $('#pdfIframe').attr('src', blobUrl);
-                    
-                    // Cambiar título dinámicamente según el reporte
                     $('#modalPdfViewerLabel').html(`<i class="bi bi-file-pdf-fill text-danger me-2"></i> Reporte de ${tipoReporte.toUpperCase()}`);
-                    
-                    // Mostrar el modal Bootstrap
                     let modalPdf = new bootstrap.Modal(document.getElementById('modalPdfViewer'));
                     modalPdf.show();
                 })
@@ -295,10 +296,12 @@
         // Control del acordeón de filas hijas (Child Rows) mediante el botón de porcentaje
         $('#pnfs-table').on('click', '.toggle-details', function(e) {
             e.preventDefault();
+            const table = getPnfsTable();
+            if (!table) return;
+
             var btn = $(this);
             var tr = btn.closest('tr');
 
-            // Si DataTables colapsa la fila en pantallas pequeñas (responsive child)
             if (tr.hasClass('child')) {
                 tr = tr.prev('.parent');
             }
@@ -307,12 +310,10 @@
             var pnfId = btn.data('id');
 
             if (row.child.isShown()) {
-                // Ocultar subtabla
                 row.child.hide();
                 tr.removeClass('shown');
                 btn.removeClass('btn-secondary text-white').addClass('btn-outline-secondary');
             } else {
-                // Buscar el objeto de jerarquía del PNF (asegurando coincidencia de tipo con ==)
                 var pnfItem = jerarquiaData.find(item => item.id_pnf == pnfId);
 
                 if (pnfItem) {
@@ -320,7 +321,6 @@
                     tr.addClass('shown');
                     btn.removeClass('btn-outline-secondary').addClass('btn-secondary text-white');
                 } else {
-                    // Si por alguna razón no vino en el JSON inicial, creamos una estructura básica vacía para que no falle
                     var fallbackItem = {
                         nombre_pnf: tr.find('td:eq(1)').text().trim(),
                         empresas: [],
@@ -336,6 +336,58 @@
             }
         });
 
+        function renderSemaforoHtml(metricas) {
+            const txt = String(metricas?.texto ?? 'SIN REGISTROS').toUpperCase();
+            const esSinDatos = Boolean(metricas?.sin_datos) || txt === 'SIN DATOS' || txt === 'SIN REGISTROS';
+
+            if (esSinDatos) {
+                return `<span class="badge bg-light text-secondary border border-secondary-subtle fw-normal px-2 py-1" style="font-size: 0.72rem;">Sin registros</span>`;
+            }
+
+            const pct = Math.min(100, Math.max(0, Number(metricas?.porcentaje ?? 0)));
+            const pctFormateado = Number.isInteger(pct) ? pct.toString() : pct.toFixed(1);
+            const colorCss = String(metricas?.clase_css ?? '');
+            const faltas = metricas?.faltas;
+            const totalSesiones = metricas?.total_sesiones;
+
+            let colorHex = '#198754';
+            let barWidth = Math.max(12, pct);
+
+            if (pct >= 25 || colorCss.includes('danger')) {
+                colorHex = '#dc3545';
+                barWidth = Math.max(25, pct);
+            } else if (pct >= 15 || colorCss.includes('warning')) {
+                colorHex = '#e0a800';
+                barWidth = Math.max(18, pct);
+            }
+
+            const detalleFaltas = (faltas !== undefined && faltas !== null && totalSesiones > 0)
+                ? ` <span class="text-muted fw-normal">(${faltas}/${totalSesiones})</span>`
+                : '';
+
+            return `
+                <div class="w-100 py-1" style="min-width: 165px;">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-bold text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.3px; color: ${colorHex};">
+                            <span class="d-inline-block rounded-circle me-1" style="width: 7px; height: 7px; background-color: ${colorHex}; vertical-align: middle;"></span>${txt}
+                        </span>
+                        <span class="fw-bold text-dark" style="font-size: 0.74rem;">
+                            ${pctFormateado}%${detalleFaltas}
+                        </span>
+                    </div>
+                    <div class="progress" style="height: 6px; border-radius: 999px; background-color: #e9ecef;">
+                        <div class="progress-bar"
+                             role="progressbar"
+                             style="width: ${barWidth}%; background-color: ${colorHex}; border-radius: 999px;"
+                             aria-valuenow="${pct}"
+                             aria-valuemin="0"
+                             aria-valuemax="100">
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
         function generarHtmlDetalle(item) {
             let html = `<div class="p-3 bg-light border rounded shadow-inner">`;
 
@@ -345,11 +397,9 @@
             }
 
             let numMeses = Object.keys(item.meses_periodo).length;
-            // +3 por las columnas: Botón(+), Empresa, Trabajadores
             let colspanSuma = numMeses + 3;
 
             html += `<div class="table-responsive">
-                <!-- Tabla principal de Empresas -->
                 <table class="table table-bordered table-sm bg-white align-middle text-center mb-0" style="font-size: 12px; border-color: #adb5bd !important;">
                     <thead class="table-secondary" style="border-color: #adb5bd !important;">
                         <tr>
@@ -366,7 +416,6 @@
             item.empresas.forEach((empresa, index) => {
                 let idFila = `collapse-empresa-${item.id_pnf}-${index}`;
 
-                // Nivel 3: Fila de la Empresa
                 html += `<tr>
                     <td style="border-color: #adb5bd !important;" class="text-center align-middle">
                         <button class="btn btn-outline-secondary toggle-estudiantes shadow-sm" data-bs-toggle="collapse" data-bs-target="#${idFila}" aria-expanded="false" title="Ver Desglose de Estudiantes" style="padding: 0.25rem 0.5rem; font-size: 0.875rem;">
@@ -379,7 +428,6 @@
                 Object.keys(item.meses_periodo).forEach(key => {
                     let asist = empresa.asistencias_meses[key] || 0;
                     let porc = empresa.porcentaje_meses[key];
-                    // Renderiza N/A si no hubo clases (UAP = 0)
                     let celdaHtml = porc !== null ?
                         `${asist} <br><small class="text-muted">(${porc}%)</small>` :
                         `<span class="text-muted">N/A</span>`;
@@ -388,7 +436,6 @@
 
                 html += `</tr>`;
 
-                // Nivel 4, 5 y 6: Fila colapsable con Estudiantes, Meses y Días (Miércoles)
                 html += `<tr class="collapse bg-light" id="${idFila}">
                     <td colspan="${colspanSuma}" class="p-0 border-0">
                         <div class="p-3 border-start border-end border-bottom border-primary" style="background-color: #f8fafc;">
@@ -401,7 +448,6 @@
                                             <th rowspan="2" class="align-middle text-start">NOMBRES Y APELLIDOS</th>
                                             <th rowspan="2" class="align-middle">SEMÁFORO<br>INASISTENCIA</th>`;
 
-                // Nivel 5: Cabeceras de los meses fusionando los días
                 Object.keys(item.calendario_dias).forEach(mesKey => {
                     let mesData = item.calendario_dias[mesKey];
                     if (mesData.total_clases > 0) {
@@ -411,7 +457,6 @@
 
                 html += `</tr><tr>`;
 
-                // Nivel 6: Cabeceras de los días (ej. '07', '14')
                 Object.keys(item.calendario_dias).forEach(mesKey => {
                     let mesData = item.calendario_dias[mesKey];
                     mesData.fechas.forEach(fecha => {
@@ -426,39 +471,16 @@
                     empresa.estudiantes.forEach(est => {
                         html += `<tr>
                             <td class="text-start ps-2 fw-bold text-secondary">${est.cedula}</td>
-                            <td class="text-start text-dark">${est.nombre}</td>`;
+                            <td class="text-start text-dark">${est.nombre}</td>
+                            <td style="min-width: 190px; width: 190px; vertical-align: middle;">
+                                ${renderSemaforoHtml(est.metricas)}
+                            </td>`;
 
-                       // FASE 3: Renderizado de barra tipográfica minimalista
-                        let pct = est.metricas?.porcentaje ?? 0;
-                        let colorCss = est.metricas?.clase_css ?? 'bg-secondary';
-                        let txt = est.metricas?.texto ?? 'SIN DATOS';
-                        let textoPorcentaje = txt === 'SIN DATOS' ? '0%' : `${pct}%`;
-
-                        html += `<td style="min-width: 200px; width: 200px; vertical-align: middle;">
-                                    <div class="w-100 px-2 py-1">
-                                        <div class="d-flex justify-content-between align-items-end mb-1">
-                                            <span class="fw-bold text-uppercase" style="font-size: 10.5px; letter-spacing: 0.5px; color: #475569;">
-                                                ${txt}
-                                            </span>
-                                            <span class="fw-bold" style="font-size: 11px; color: #334155;">
-                                                ${textoPorcentaje}
-                                            </span>
-                                        </div>
-                                        <div class="progress" style="height: 8px; border-radius: 4px; background-color: #e2e8f0; box-shadow: inset 0 1px 2px rgba(0,0,0,0.05);">
-                                            <div class="progress-bar ${colorCss}" 
-                                                 role="progressbar" 
-                                                 style="width: ${pct}%; border-radius: 4px;" 
-                                                 aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
-                                            </div>
-                                        </div>
-                                    </div>
-                                </td>`;
-                                // Renderizado de estatus por día
                         Object.keys(item.calendario_dias).forEach(mesKey => {
                             let mesData = item.calendario_dias[mesKey];
                             mesData.fechas.forEach(fecha => {
                                 let estado = est.estatus_diario[fecha] || null;
-                                let icono = `<span class="text-muted">-</span>`; // Sin asistencia registrada
+                                let icono = `<span class="text-muted">-</span>`;
 
                                 if (estado === 'presente') {
                                     icono = `<i class="bi bi-check-circle-fill text-success fs-6" title="Presente"></i>`;
@@ -511,17 +533,15 @@
             let btn = $(this);
             let icon = btn.find('.toggle-icon');
             
-            // Si el botón ya tiene la clase secundaria sólida (está expandido)
             if (btn.hasClass('btn-secondary')) {
-                // Contraer (volver al estilo outline)
                 btn.removeClass('btn-secondary text-white').addClass('btn-outline-secondary');
                 icon.removeClass('bi-person-dash-fill').addClass('bi-person-plus-fill');
             } else {
-                // Expandir (aplicar estilo sólido)
                 btn.removeClass('btn-outline-secondary').addClass('btn-secondary text-white');
                 icon.removeClass('bi-person-plus-fill').addClass('bi-person-dash-fill');
             }
         });
+
         // Modales de edición y visualización de PNF
         $('#UpdatePnfModal').on('show.bs.modal', function(event) {
             var button = $(event.relatedTarget);
@@ -540,8 +560,8 @@
             modal.find('#show-descripcion-pnf').text(descripcion ? descripcion : 'Sin descripción registrada.');
             var vigencia = button.data('vigencia');
             var badge = (vigencia == 1) ?
-                '<span class="badge bg-success px-3 py-2 shadow-sm" style="font-weight: 500; font-size: 0.9rem;">Activo</span>' :
-                '<span class="badge bg-danger px-3 py-2 shadow-sm" style="font-weight: 500; font-size: 0.9rem;">Inactivo</span>';
+                '<span class="badge bg-success-subtle text-success-emphasis border border-success text-uppercase fw-bold px-3 py-2 shadow-sm" style="font-size: 0.72rem; letter-spacing: 0.4px;">Activo</span>' :
+                '<span class="badge bg-danger-subtle text-danger-emphasis border border-danger text-uppercase fw-bold px-3 py-2 shadow-sm" style="font-size: 0.72rem; letter-spacing: 0.4px;">Inactivo</span>';
             modal.find('#show-vigencia-pnf').html(badge);
         });
     });

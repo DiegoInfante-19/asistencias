@@ -6,65 +6,106 @@ use App\Models\PeriodoAcademico;
 use App\Models\Cohorte;
 use App\Http\Requests\StorePeriodoAcademicoRequest;
 use App\Http\Requests\UpdatePeriodoAcademicoRequest;
-use App\DataTables\PeriodosAcademicosDataTable; // <-- NUEVO
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class PeriodoAcademicoController extends Controller{
-    public function index(PeriodosAcademicosDataTable $dataTable) {
-        // Blindaje AJAX para DataTables
-        
-        if (request()->ajax() || request()->wantsJson()) {
-            return $dataTable->ajax();
-        }
-
-        $cohortes = Cohorte::all();
-        return $dataTable->render('periodos_academicos.index', compact('cohortes'));
+class PeriodoAcademicoController extends Controller
+{
+    public function index()
+    {
+        return redirect()->route('estructura.index');
     }
 
-    // (El método create() se puede eliminar si usamos modales, o dejarlo como fallback)
-    
     public function store(StorePeriodoAcademicoRequest $request)
     {
-        $periodo = PeriodoAcademico::create($request->validated());
+        try {
+            $periodo = DB::transaction(function () use ($request) {
+                $periodo = PeriodoAcademico::create([
+                    'nombre_periodo'  => $request->nombre_periodo,
+                    'fecha_inicio'    => $request->fecha_inicio,
+                    'fecha_fin'       => $request->fecha_fin,
+                    'estatus_periodo' => $request->estatus_periodo,
+                ]);
 
-        if ($request->ajax() || $request->wantsJson()) {
-            return response()->json([
-                'success' => true,
-                'message' => 'Período académico aperturado exitosamente.',
-                'data'    => $periodo
-            ]);
+                // Si el coordinador marcó aperturar también una nueva cohorte en este período
+                if ($request->boolean('crear_cohorte') && $request->filled('numero_cohorte')) {
+                    Cohorte::create([
+                        'id_periodo_inicio'   => $periodo->id_periodo,
+                        'numero_cohorte'      => $request->numero_cohorte,
+                        'descripcion_cohorte' => $request->descripcion_cohorte,
+                        'estatus_cohorte'     => $request->input('estatus_cohorte', 'Activo'),
+                    ]);
+                }
+
+                return $periodo;
+            });
+
+            $mensaje = $request->boolean('crear_cohorte')
+                ? 'Período académico y nueva cohorte aperturados exitosamente.'
+                : 'Período académico aperturado exitosamente (sin cohorte nueva).';
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $mensaje,
+                    'data'    => $periodo
+                ]);
+            }
+
+            return redirect()->route('estructura.index')->with('success', $mensaje);
+        } catch (\Exception $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Error al aperturar el período académico: ' . $e->getMessage(),
+                ], 422);
+            }
+
+            return redirect()->back()->withInput()
+                ->with('error', 'Error al aperturar el período académico: ' . $e->getMessage());
         }
-
-        return redirect()->route('estructura.index')
-                         ->with('success', 'Período académico creado exitosamente.');
     }
 
     public function update(UpdatePeriodoAcademicoRequest $request, PeriodoAcademico $periodo)
     {
-        $periodo->update($request->validated());
+        try {
+            $periodo->update($request->validated());
 
-        if ($request->ajax() || $request->wantsJson()) {
-            return response()->json([
-                'success' => true,
-                'message' => 'Período académico actualizado correctamente.'
-            ]);
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Período académico actualizado correctamente.'
+                ]);
+            }
+
+            return redirect()->route('estructura.index')
+                             ->with('success', 'Período académico actualizado correctamente.');
+        } catch (\Exception $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Error al actualizar el período: ' . $e->getMessage()
+                ], 422);
+            }
+
+            return redirect()->back()->withInput()
+                ->with('error', 'Error al actualizar el período: ' . $e->getMessage());
         }
-
-        return redirect()->route('estructura.index')
-                         ->with('success', 'Período académico actualizado correctamente.');
     }
-    
+
     public function destroy(PeriodoAcademico $periodo)
     {
         try {
+            if ($periodo->secciones()->exists()) {
+                return redirect()->route('estructura.index')
+                    ->with('error', 'No se puede eliminar el período académico porque tiene secciones vinculadas.');
+            }
+
             $periodo->delete();
             return redirect()->route('estructura.index')
                 ->with('success', 'Período académico eliminado correctamente.');
         } catch (\Exception $e) {
             return redirect()->route('estructura.index')
-                ->with('error', 'No se puede eliminar el período porque tiene secciones vinculadas.');
+                ->with('error', 'No se puede eliminar el período porque tiene registros vinculados.');
         }
     }
-
-    // Los métodos show() y destroy() se mantienen exactamente iguales a tu código.
 }

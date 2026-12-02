@@ -70,11 +70,11 @@
                     <span class="text-muted d-block small fw-bold mb-2"><i class="bi bi-telephone-fill text-primary me-1"></i> Teléfonos de Contacto</span>
                     <div class="d-flex flex-wrap gap-2">
                         @forelse($persona->telefonos as $tel)
-                        <div class="badge bg-light text-dark border p-2 d-flex align-items-center gap-2 shadow-sm">
-                            <i class="bi bi-phone text-secondary"></i>
-                            <span class="fw-semibold">{{ $tel->numero_telefono_personas ?? $tel->numero_telefono ?? 'S/N' }}</span>
+                        <div class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary px-3 py-2 d-inline-flex align-items-center gap-2 shadow-sm" style="font-size: 0.78rem; letter-spacing: 0.3px;">
+                            <i class="bi bi-phone"></i>
+                            <span class="fw-bold">{{ $tel->numero_telefono_personas ?? $tel->numero_telefono ?? 'S/N' }}</span>
                             @if(isset($tel->tipo_telefono))
-                            <span class="badge text-secondary-emphasis bg-secondary-subtle border border-secondary-subtle font-monospace px-2 py-1" style="font-size: 0.7rem;">{{ $tel->tipo_telefono }}</span>
+                            <span class="badge bg-white text-dark border border-secondary-subtle text-uppercase fw-bold px-2 py-1" style="font-size: 0.65rem;">{{ $tel->tipo_telefono }}</span>
                             @endif
                         </div>
                         @empty

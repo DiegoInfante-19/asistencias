@@ -40,11 +40,12 @@
                             {{ $message }}
                         </div>
                         @enderror
-                        @if (Route::has('password.request'))
+                        <BR>
+                        <!-- @if (Route::has('password.request'))
                         <br><a href="{{ route('password.request') }}" class="text-decoration-none small fw-medium">
                             ¿Olvidaste tu contraseña?
                         </a>
-                        @endif
+                        @endif -->
                     </div>
 
                     <!-- Botón de Acceso -->

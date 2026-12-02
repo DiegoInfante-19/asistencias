@@ -39,6 +39,10 @@ class UpdateTituloPnfRequest extends FormRequest
                     ->whereNull('deleted_at'), // Ignora los borrados lógicos
                 'regex:/^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s\-]+$/'
             ],
+            'nivel_tramo' => [
+                'required',
+                Rule::in(['TSU', 'Ingeniería']),
+            ],
         ];
     }
 
@@ -51,6 +55,8 @@ class UpdateTituloPnfRequest extends FormRequest
             'nombre_titulo_pnf.max'      => 'El nombre no debe exceder los 150 caracteres.',
             'nombre_titulo_pnf.unique'   => 'Este nombre de título ya está registrado y activo en este PNF.',
             'nombre_titulo_pnf.regex'    => 'El formato del nombre contiene caracteres no permitidos.',
+            'nivel_tramo.required'       => 'Debe seleccionar el tramo académico del título.',
+            'nivel_tramo.in'             => 'El tramo académico seleccionado debe ser TSU o Ingeniería.',
         ];
     }
 }

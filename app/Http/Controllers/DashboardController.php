@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\NivelAcademico;
+use App\Models\InscripcionSeccion;
 use App\Models\Pnf;
 use App\Models\Profesor;
 use App\Models\Persona;
@@ -54,7 +56,7 @@ class DashboardController extends Controller
                 })
                 ->where('pnfs.vigencia_pnf', true)
                 ->groupBy('pnfs.id_pnf', 'pnfs.nombre_pnf')
-                ->having('total_estudiantes', '>', 0) // <-- Oculta PNFs sin estudiantes
+                ->having('total_estudiantes', '>', 0)
                 ->orderByDesc('total_estudiantes')
                 ->get()
                 ->map(function ($pnf) {
@@ -76,7 +78,7 @@ class DashboardController extends Controller
                     })
                     ->where('pnfs.vigencia_pnf', true)
                     ->groupBy('pnfs.id_pnf', 'pnfs.nombre_pnf')
-                    ->having('total_estudiantes', '>', 0) // <-- Oculta PNFs sin estudiantes
+                    ->having('total_estudiantes', '>', 0)
                     ->orderByDesc('total_estudiantes')
                     ->get()
                     ->map(function ($pnf) {
@@ -125,7 +127,7 @@ class DashboardController extends Controller
                 $meses = $itemPnf['porcentaje_participacion_meses'] ?? [];
                 $mesesValidos = array_filter($meses, fn($val) => !is_null($val));
                 $promedioPnf = count($mesesValidos) > 0 ? array_sum($mesesValidos) / count($mesesValidos) : 0;
-                
+
                 if ($itemPnf['total_estudiantes'] > 0 && $promedioPnf > 0) {
                     $asistenciaPnfChart[] = [
                         'nombre_pnf' => $itemPnf['nombre_pnf'],
@@ -177,29 +179,87 @@ class DashboardController extends Controller
         $profesor = $user->profesor;
         $idProfesor = $profesor ? $profesor->id_profesor : null;
 
-        $misSecciones = $idProfesor
-            ? Seccion::porProfesor($idProfesor)->count()
+        $nivel = $profesor && $profesor->nivel_asignado
+            ? ($profesor->nivel_asignado instanceof NivelAcademico
+                ? $profesor->nivel_asignado
+                : NivelAcademico::tryFrom($profesor->nivel_asignado))
+            : null;
+
+        $tramosPermitidos = $nivel ? $nivel->tramosPermitidos() : [];
+
+        // Secciones asignadas al profesor con sus PNFs y pivote alcance_pnf
+        $seccionesProfesor = $idProfesor
+            ? Seccion::with(['pnfs', 'profesores' => fn($q) => $q->where('profesores.id_profesor', $idProfesor)])
+                ->porProfesor($idProfesor)
+                ->get()
+            : collect();
+
+        $misSecciones = $seccionesProfesor->count();
+
+        // Mapa [id_seccion => array de id_pnf permitidos] respetando el alcance individual de cada sección
+        $pnfsPermitidosPorSeccion = $seccionesProfesor->mapWithKeys(function ($seccion) use ($profesor) {
+            return [$seccion->id_seccion => $seccion->pnfIdsPermitidosParaProfesor($profesor)];
+        })->toArray();
+
+        // Alumnos activos dentro de sus secciones, respetando el alcance PNF por sección y su tramo académico
+        $misAlumnos = ($idProfesor && !empty($pnfsPermitidosPorSeccion) && $nivel)
+            ? InscripcionSeccion::where('estatus_inscripcion', 'Activo')
+                ->where(function ($q) use ($pnfsPermitidosPorSeccion, $profesor) {
+                    foreach ($pnfsPermitidosPorSeccion as $idSeccion => $idsPnf) {
+                        if (empty($idsPnf)) {
+                            continue;
+                        }
+                        $q->orWhere(function ($sub) use ($idSeccion, $idsPnf, $profesor) {
+                            $sub->where('id_seccion', $idSeccion)
+                                ->paraProfesor($profesor, $idsPnf);
+                        });
+                    }
+                })
+                ->distinct('id_personas')
+                ->count('id_personas')
             : 0;
 
-        $misAlumnos = $idProfesor
-            ? Persona::whereHas('inscripcionesSecciones.seccion.profesores', function ($q) use ($idProfesor) {
-                $q->where('profesores.id_profesor', $idProfesor);
-            })->count()
-            : 0;
+        // Filtro de asistencias acotado al alcance PNF individual de cada sección y al nivel del profesor
+        $filtroAsistenciaPorNivel = function ($qAsistencia) use ($nivel, $tramosPermitidos, $pnfsPermitidosPorSeccion) {
+            if (!$nivel || empty($pnfsPermitidosPorSeccion)) {
+                $qAsistencia->whereRaw('1 = 0');
+                return;
+            }
+
+            $qAsistencia->whereHas('inscripcionSeccion', function ($qInsc) use ($nivel, $tramosPermitidos, $pnfsPermitidosPorSeccion) {
+                $qInsc->where(function ($qSeccionPnf) use ($pnfsPermitidosPorSeccion) {
+                    foreach ($pnfsPermitidosPorSeccion as $idSeccion => $idsPnf) {
+                        if (empty($idsPnf)) {
+                            continue;
+                        }
+                        $qSeccionPnf->orWhere(function ($sub) use ($idSeccion, $idsPnf) {
+                            $sub->where('inscripciones_secciones.id_seccion', $idSeccion)
+                                ->whereHas('persona.titulacionPersonas', function ($qTit) use ($idsPnf) {
+                                    $qTit->whereIn('id_pnf', $idsPnf);
+                                });
+                        });
+                    }
+                });
+
+                if ($nivel !== NivelAcademico::MIXTO) {
+                    $qInsc->whereHas('persona.titulacionPersonas.tituloPnf', function ($qTituloPnf) use ($tramosPermitidos) {
+                        $qTituloPnf->whereIn('nivel_tramo', $tramosPermitidos);
+                    });
+                }
+            });
+        };
 
         $misClasesPendientes = $idProfesor
             ? Sesion::where(function ($query) use ($idProfesor) {
-                    // Opción A: Sesiones donde el profesor es el creador directo
                     $query->where('id_profesor', $idProfesor)
-                          // Opción B: O sesiones que pertenecen a secciones donde este profesor imparte clases
                           ->orWhereHas('seccion.profesores', function ($q) use ($idProfesor) {
                               $q->where('profesores.id_profesor', $idProfesor);
                           });
                 })
                 ->whereHas('seccion')
                 ->with('seccion')
-                ->whereDoesntHave('asistencias') // Clases que no tienen asistencia registrada
-                // ->where('fecha_sesion', '<=', now()->toDateString()) // <--- COMENTADO TEMPORALMENTE PARA PROBAR SI SON FECHAS FUTURAS
+                ->whereDoesntHave('asistencias', $filtroAsistenciaPorNivel)
+                ->where('fecha_sesion', '<=', now()->toDateString())
                 ->orderBy('fecha_sesion', 'asc')
                 ->get()
             : collect();

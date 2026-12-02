@@ -49,12 +49,9 @@ class PnfsDataTable extends BaseDataTable
                 return '<span class="fw-bold text-dark">' . $empresas . '</span>';
             })
             ->editColumn('vigencia_pnf', function ($pnf) {
-                if ($pnf->vigencia_pnf) {
-                    // Estado Activo: Fondo verde claro con borde y texto verde oscuro de alto contraste
-                    return '<span class="badge px-3 py-2 shadow-sm" style="background-color: #d1e7dd; color: #0f5132; border: 1px solid #198754; font-weight: 500; font-size: 0.85rem;">Activo</span>';
-                }
-                // Estado Inactivo: Fondo rojo claro con borde y texto rojo oscuro de alto contraste
-                return '<span class="badge px-3 py-2 shadow-sm" style="background-color: #fce8e6; color: #b02a37; border: 1px solid #b02a37; font-weight: 500; font-size: 0.85rem;">Inactivo</span>';
+                return $pnf->vigencia_pnf
+                    ? $this->renderStatusBadge('Activo', 'success')
+                    : $this->renderStatusBadge('Inactivo', 'danger');
             })
             ->addColumn('action', function ($pnf) {
                 return view('pnfs.partials.actions', compact('pnf'))->render();
@@ -104,12 +101,12 @@ class PnfsDataTable extends BaseDataTable
     protected function getColumns(): array
     {
         return [
-            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center'),
-            Column::make('nombre_pnf')->title('Programa Nacional de Formación (PNF)'),
-            Column::computed('total_estudiantes')->title('Estudiantes Activos')->addClass('text-center'),
-            Column::computed('total_empresas')->title('Empresas Aliadas')->addClass('text-center'),
-            Column::make('vigencia_pnf')->title('Estado')->addClass('text-center'),
-            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width(140)->addClass('text-center'),
+            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center align-middle'),
+            Column::make('nombre_pnf')->title('Programa Nacional de Formación (PNF)')->addClass('align-middle'),
+            Column::computed('total_estudiantes')->title('Estudiantes Activos')->addClass('text-center align-middle'),
+            Column::computed('total_empresas')->title('Empresas Aliadas')->addClass('text-center align-middle'),
+            Column::make('vigencia_pnf')->title('Estado')->addClass('text-center align-middle'),
+            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width(140)->addClass('text-center align-middle'),
         ];
     }
 }

@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use App\Models\Cohorte; // <-- Importamos el modelo
+use Illuminate\Support\Str;
 
 class StoreCohorteRequest extends FormRequest
 {
@@ -16,52 +16,45 @@ class StoreCohorteRequest extends FormRequest
     {
         if ($this->has('numero_cohorte')) {
             $this->merge([
-                'numero_cohorte' => strtoupper(trim($this->numero_cohorte)),
+                'numero_cohorte' => Str::upper(preg_replace('/\s+/', ' ', trim((string) $this->numero_cohorte))),
             ]);
+        }
+
+        if ($this->has('id_periodo_inicio') && $this->id_periodo_inicio === '') {
+            $this->merge(['id_periodo_inicio' => null]);
         }
     }
 
     public function rules(): array
     {
         return [
+            'id_periodo_inicio' => [
+                'nullable',
+                'integer',
+                'exists:periodos_academicos,id_periodo',
+            ],
             'numero_cohorte' => [
                 'required',
                 'string',
                 'max:20',
                 'unique:cohortes,numero_cohorte',
-                'regex:/^[A-Z0-9\s\-]+$/'
+                'regex:/^[A-Z0-9\s\-]+$/',
             ],
             'descripcion_cohorte' => [
-                'nullable', 
-                'string', 
-                'max:1000'
+                'nullable',
+                'string',
+                'max:1000',
             ],
-            'estatus_cohorte' => [
-                'required', 
-                'string', 
-                'max:50',
-                // REGLA PERSONALIZADA: Evita dos cohortes activas
-                function ($attribute, $value, $fail) {
-                    if (strtolower($value) === 'activo' && Cohorte::where('estatus_cohorte', 'Activo')->exists()) {
-                        $fail('Ya existe una cohorte activa. Debe finalizarla antes de activar una nueva.');
-                    }
-                },
-            ],
-            'fecha_inicio' => ['required', 'date'],
-            'fecha_fin' => ['required', 'date', 'after_or_equal:fecha_inicio'],
         ];
     }
 
     public function messages(): array
     {
         return [
+            'id_periodo_inicio.exists' => 'El período académico de inicio seleccionado no es válido.',
             'numero_cohorte.required'  => 'El número de cohorte es obligatorio.',
             'numero_cohorte.unique'    => 'Este número de cohorte ya existe.',
             'numero_cohorte.regex'     => 'El número de cohorte debe contener únicamente letras, números y espacios.',
-            'estatus_cohorte.required' => 'El estatus es obligatorio.',
-            'fecha_inicio.required'    => 'La fecha de inicio del período es obligatoria.',
-            'fecha_fin.required'       => 'La fecha de fin del período es obligatoria.',
-            'fecha_fin.after_or_equal' => 'La fecha de fin debe ser posterior o igual a la fecha de inicio.',
         ];
     }
 }

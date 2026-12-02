@@ -16,18 +16,32 @@
                         <nav aria-label="breadcrumb">
                             <ol class="breadcrumb mb-2 small">
                                 <li class="breadcrumb-item"><a href="{{ route('estructura.index') }}" class="text-decoration-none text-primary fw-semibold"><i class="bi bi-diagram-3-fill me-1"></i> Estructura Académica</a></li>
-                                <li class="breadcrumb-item"><a href="{{ route('estructura.index') }}" class="text-decoration-none text-muted">{{ $periodo->cohorte->numero_cohorte ?? 'Cohorte' }}</a></li>
-                                <li class="breadcrumb-item active text-dark fw-bold" aria-current="page">Gestión</li>
+                                <li class="breadcrumb-item"><a href="{{ route('estructura.index') }}" class="text-decoration-none text-muted">{{ $periodo->nombre_periodo }}</a></li>
+                                <li class="breadcrumb-item active text-dark fw-bold" aria-current="page">Secciones</li>
                             </ol>
                         </nav>
 
-                        <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                             <h4 class="mb-0 text-dark fw-bold fs-5">
-                                <i class="bi bi-calendar-range text-primary me-2"></i> Período: {{ $periodo->fecha_inicio?->format('Y') }} - {{$periodo->fecha_fin?->format('Y') }}
+                                <i class="bi bi-calendar-range text-primary me-2"></i> Período: {{ $periodo->nombre_periodo }}
                             </h4>
-                            <span class="badge {{ $periodo->estatus_periodo == 'Activo' ? 'bg-success' : 'bg-secondary' }} px-3 py-2 fs-6" style="font-weight: 500;">
+                            <span class="badge {{ $periodo->estatus_periodo == 'Activo' ? 'bg-success-subtle text-success-emphasis border border-success' : 'bg-secondary-subtle text-secondary-emphasis border border-secondary' }} text-uppercase fw-bold px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
                                 {{ $periodo->estatus_periodo }}
                             </span>
+                        </div>
+
+                        <div class="mb-2">
+                            @if($periodo->cohortesIniciadas->isNotEmpty())
+                                @foreach($periodo->cohortesIniciadas as $cohorteIni)
+                                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle small">
+                                        Cohorte iniciada: {{ $cohorteIni->numero_cohorte }}
+                                    </span>
+                                @endforeach
+                            @else
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle small">
+                                    Continuidad de cohortes activas
+                                </span>
+                            @endif
                         </div>
 
                         <p class="text-muted mb-0 small">
@@ -42,7 +56,7 @@
 
                     <div class="mt-4 pt-2 border-top">
                         <a href="{{ route('estructura.index') }}" class="btn btn-secondary shadow-sm">
-                            <i class="bi bi-arrow-left me-1"></i> Volver a Cohortes
+                            <i class="bi bi-arrow-left me-1"></i> Volver a Estructura Académica
                         </a>
                     </div>
                 </div>
@@ -119,7 +133,7 @@
                 <i class="bi bi-plus-circle me-1"></i> Añadir Sección
             </button>
             @else
-            <span class="badge bg-secondary ms-auto px-3 py-2 fs-6">
+            <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary text-uppercase fw-bold ms-auto px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
                 <i class="bi bi-lock-fill me-1"></i> Período Inactivo - Creación Bloqueada
             </span>
             @endif

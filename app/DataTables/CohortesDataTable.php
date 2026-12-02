@@ -6,7 +6,6 @@ use App\Models\Cohorte;
 use Yajra\DataTables\EloquentDataTable;
 use Yajra\DataTables\Html\Builder as HtmlBuilder;
 use Yajra\DataTables\Html\Column;
-use Yajra\DataTables\Html\Button;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 
 class CohortesDataTable extends BaseDataTable
@@ -16,52 +15,44 @@ class CohortesDataTable extends BaseDataTable
         return EloquentDataTable::create($query)
             ->addIndexColumn()
             ->addColumn('periodo', function ($cohorte) {
-                $periodo = $cohorte->periodosAcademicos->first();
-                if ($periodo && $periodo->fecha_inicio && $periodo->fecha_fin) {
-                    return $periodo->fecha_inicio->format('Y') . ' - ' . $periodo->fecha_fin->format('Y');
+                $periodo = $cohorte->periodoInicio;
+                if ($periodo) {
+                    $rango = ($periodo->fecha_inicio && $periodo->fecha_fin)
+                        ? ' <small class="text-muted">(' . $periodo->fecha_inicio->format('d/m/Y') . ' - ' . $periodo->fecha_fin->format('d/m/Y') . ')</small>'
+                        : '';
+                    return '<span class="fw-semibold text-dark">' . e($periodo->nombre_periodo) . '</span>' . $rango;
                 }
-                return '<span class="text-muted small">Sin período</span>';
+                return '<span class="text-muted small fst-italic">Sin período asignado</span>';
             })
-            ->editColumn('estatus_cohorte', function ($cohorte) {
-                $estatus = strtolower(trim($cohorte->estatus_cohorte));
-                switch ($estatus) {
-                    case 'activo':
-                    case 'en curso':
-                        $badgeClass = 'bg-success';
-                        break;
-                    case 'proxima':
-                    case 'próxima':
-                        $badgeClass = 'bg-info text-dark';
-                        break;
-                    default:
-                        $badgeClass = 'bg-secondary';
-                        break;
-                }
-                return '<span class="badge ' . $badgeClass . ' px-3 py-2 shadow-sm" style="font-weight: 500; font-size: 0.9rem;">' . ucfirst($cohorte->estatus_cohorte) . '</span>';
+            ->editColumn('personas_count', function ($cohorte) {
+                return '<span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-semibold px-2 py-1">'
+                    . '<i class="bi bi-people-fill me-1"></i>' . (int) $cohorte->personas_count . ' registrados'
+                    . '</span>';
             })
             ->addColumn('action', function ($cohorte) {
-                return view('estructura_academica.partials.actions', compact('cohorte'))->render();
+                return view('estructura_academica.partials.actions_cohortes', compact('cohorte'))->render();
             })
-            ->filterColumn('periodo', function($query, $keyword) {
-                // Permite buscar por los años del período académico relacionado
-                $query->whereHas('periodosAcademicos', function($q) use ($keyword) {
-                    $q->whereRaw("YEAR(fecha_inicio) like ?", ["%{$keyword}%"])
-                      ->orWhereRaw("YEAR(fecha_fin) like ?", ["%{$keyword}%"]);
+            ->filterColumn('periodo', function ($query, $keyword) {
+                $query->whereHas('periodoInicio', function ($q) use ($keyword) {
+                    $q->where('nombre_periodo', 'like', "%{$keyword}%")
+                      ->orWhereRaw('YEAR(fecha_inicio) like ?', ["%{$keyword}%"])
+                      ->orWhereRaw('YEAR(fecha_fin) like ?', ["%{$keyword}%"]);
                 });
             })
-            ->rawColumns(['periodo', 'estatus_cohorte', 'action'])
+            ->rawColumns(['periodo', 'personas_count', 'action'])
             ->setRowId('id_cohortes');
     }
 
     public function query(Cohorte $model): EloquentBuilder
     {
         return $model->newQuery()
-            ->with(['periodosAcademicos'])
+            ->with(['periodoInicio'])
+            ->withCount('personas')
             ->select([
                 'id_cohortes',
+                'id_periodo_inicio',
                 'numero_cohorte',
                 'descripcion_cohorte',
-                'estatus_cohorte'
             ]);
     }
 
@@ -74,25 +65,19 @@ class CohortesDataTable extends BaseDataTable
     {
         return $this->sharedHtmlBuilder()
             ->ajax([
-                'url' => route('estructura.index'),
+                'url' => route('estructura.index', ['table' => 'cohortes-table']),
             ])
-            ->orderBy(1, 'asc')
-            ->buttons([
-                Button::make('excel')->text('<i class="bi bi-file-earmark-excel"></i> Excel')->addClass('btn btn-success btn-sm shadow-sm'),
-                Button::make('pdf')->text('<i class="bi bi-file-earmark-pdf"></i> PDF')->addClass('btn btn-danger btn-sm shadow-sm'),
-                Button::make('print')->text('<i class="bi bi-printer"></i> Imprimir')->addClass('btn btn-secondary btn-sm shadow-sm'),
-                Button::make('colvis')->text('<i class="bi bi-layout-three-columns me-1"></i> Columnas')->addClass('btn btn-outline-secondary btn-sm shadow-sm')
-            ]);
+            ->orderBy(1, 'asc');
     }
 
     protected function getColumns(): array
     {
         return [
             Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center align-middle'),
-            Column::make('numero_cohorte')->title('Cohorte')->addClass('text-center fw-bold align-middle')->width('25%'),
-            Column::make('periodo')->title('Período')->addClass('text-center align-middle')->searchable(true)->width('25%'), // <-- Habilitado searchable
-            Column::make('estatus_cohorte')->title('Estatus')->addClass('text-center align-middle')->searchable(true)->width('25%'), // <-- Habilitado searchable
-            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width('25%')->addClass('text-center align-middle'),
+            Column::make('numero_cohorte')->title('Cohorte')->addClass('text-center fw-bold align-middle')->width('22%'),
+            Column::make('periodo')->title('Período de Inicio')->addClass('text-center align-middle')->searchable(true)->width('28%'),
+            Column::make('personas_count')->title('Participantes')->addClass('text-center align-middle')->searchable(false)->width('20%'),
+            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width('30%')->addClass('text-center align-middle'),
         ];
     }
 }

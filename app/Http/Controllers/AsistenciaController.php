@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\Asistencia;
 use App\Models\Sesion;
 use App\Models\InscripcionSeccion;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -14,9 +15,9 @@ class AsistenciaController extends Controller
 {
     public function guardarLote(Request $request)
     {
-        $sesion = Sesion::with('seccion')->findOrFail($request->id_sesiones);
+        $sesion = Sesion::with(['seccion.pnfs', 'seccion.profesores'])->findOrFail($request->id_sesiones);
 
-        // BLINDAJE: Si la sección está inactiva, prohibir el registro o modificación de asistencias
+        // BLINDAJE 1: Si la sección está inactiva, prohibir el registro o modificación de asistencias
         if (!$sesion->seccion->estaActiva()) {
             return response()->json([
                 'success' => false,
@@ -24,7 +25,19 @@ class AsistenciaController extends Controller
             ], 403);
         }
 
-        Gate::authorize('update', $sesion);
+        Gate::authorize('registrarClase', $sesion);
+
+        // Obtenemos los IDs exactos de inscripciones autorizadas para el usuario actual según su alcance PNF y nivel académico
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $profesorFiltro = ($user && $user->isProfesor()) ? $user->profesor : null;
+        $idsPnfPermitidos = $sesion->seccion->pnfIdsPermitidosParaProfesor($profesorFiltro);
+
+        $idsPermitidos = InscripcionSeccion::where('id_seccion', $sesion->id_seccion)
+            ->where('estatus_inscripcion', 'Activo')
+            ->paraProfesor($profesorFiltro, $idsPnfPermitidos)
+            ->pluck('id_inscripcion_seccion')
+            ->toArray();
 
         $request->validate([
             'id_sesiones' => 'required|exists:sesiones,id_sesiones',
@@ -33,12 +46,12 @@ class AsistenciaController extends Controller
             'asistencias.*.id_inscripcion_seccion' => [
                 'required',
                 'distinct',
-                Rule::exists('inscripciones_secciones', 'id_inscripcion_seccion')
-                    ->where('id_seccion', $sesion->id_seccion)
+                Rule::in($idsPermitidos),
             ],
-            // SE AÑADIÓ 'ignorar' A LA REGLA DE VALIDACIÓN
             'asistencias.*.estado'      => 'required|in:presente,ausente,justificada,tarde,ignorar',
             'asistencias.*.observacion' => 'nullable|string|max:255',
+        ], [
+            'asistencias.*.id_inscripcion_seccion.in' => 'Uno o más estudiantes seleccionados no pertenecen a su PNF o nivel académico asignado en esta sección.',
         ]);
 
         if (empty($request->asistencias) || count($request->asistencias) === 0) {

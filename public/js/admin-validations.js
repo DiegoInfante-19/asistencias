@@ -1,5 +1,6 @@
 document.addEventListener("DOMContentLoaded", function () {
     const reglas = window.CoreRules;
+    const camposMayusculas = ["name_users", "last_name_users"];
 
     function activarValidacion(formId) {
         const form = document.querySelector(formId);
@@ -16,7 +17,6 @@ document.addEventListener("DOMContentLoaded", function () {
             const nombreCampo = input.name;
             const valor = input.value.trim();
 
-            // CORRECCIÓN BOOTSTRAP 5:
             const contenedor = input.closest(".input-group, .mb-3, div");
             const feedback = contenedor
                 ? contenedor.querySelector(".dynamic-feedback")
@@ -68,7 +68,6 @@ document.addEventListener("DOMContentLoaded", function () {
                     feedback.style.display = "none";
                 }
 
-                // Ocultar errores estáticos de Laravel
                 if (contenedor) {
                     const erroresLaravel =
                         contenedor.querySelectorAll('[role="alert"]');
@@ -115,6 +114,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 verificarFormularioCompleto();
             });
             input.addEventListener("blur", function () {
+                if (camposMayusculas.includes(this.name)) {
+                    this.value = this.value.trim().replace(/\s+/g, " ").toUpperCase();
+                }
                 validarInput(this);
                 verificarFormularioCompleto();
             });
@@ -150,7 +152,6 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     });
 
-    // SWEETALERT2 PARA FORMULARIOS DE ELIMINACIÓN ESTÁTICOS (.form-eliminar)
     document.addEventListener("submit", function (event) {
         if (event.target && event.target.classList.contains("form-eliminar")) {
             event.preventDefault();
@@ -279,7 +280,6 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // INTERCEPTOR GLOBAL ÚNICO ROBUSTO PARA .btn-delete-record (DATATABLES & VISTAS)
     $(document).on("click", ".btn-delete-record", function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -287,7 +287,6 @@ document.addEventListener("DOMContentLoaded", function () {
         const $btn = $(this);
         const formId = $btn.data("form-id");
 
-        // Búsqueda por ID global o por proximidad en el DOM
         let formToSubmit = document.getElementById(formId);
         if (!formToSubmit) {
             formToSubmit =
@@ -302,7 +301,6 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        // NIVEL 1: Primera advertencia
         Swal.fire({
             title: "¿Está seguro que quiere eliminar este registro?",
             text: "Esta acción lo quitará de la tabla principal.",
@@ -315,7 +313,6 @@ document.addEventListener("DOMContentLoaded", function () {
             reverseButtons: true,
         }).then((result) => {
             if (result.isConfirmed) {
-                // NIVEL 2: Confirmación estricta
                 Swal.fire({
                     title: "Confirmación Final",
                     html: "Al eliminar este dato <b>se perderá de forma permanente</b> y podría afectar registros dependientes.<br><br>¿Confirmar eliminación?",

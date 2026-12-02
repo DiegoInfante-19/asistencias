@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Cohorte extends Model
@@ -10,45 +11,25 @@ class Cohorte extends Model
     protected $table = 'cohortes';
     protected $primaryKey = 'id_cohortes';
 
-    public $timestamps = false;
-    
     protected $fillable = [
+        'id_periodo_inicio',
         'numero_cohorte',
         'descripcion_cohorte',
-        'estatus_cohorte'
     ];
 
     /**
-     * RELACIONES
+     * Período académico en el que inició esta cohorte (opcional).
      */
-    public function periodosAcademicos(): HasMany
+    public function periodoInicio(): BelongsTo
     {
-        return $this->hasMany(PeriodoAcademico::class, 'id_cohortes', 'id_cohortes');
-    }
-
-    // RELACIÓN: Para contar todos los estudiantes inscritos en la cohorte general
-    public function personas(): HasMany
-    {
-        return $this->hasMany(Persona::class, 'id_cohortes', 'id_cohortes');
+        return $this->belongsTo(PeriodoAcademico::class, 'id_periodo_inicio', 'id_periodo');
     }
 
     /**
-     * Eventos del modelo Cohorte.
+     * Estudiantes que pertenecen históricamente a esta cohorte.
      */
-    protected static function booted()
+    public function personas(): HasMany
     {
-        static::updated(function ($cohorte) {
-            // Verificamos si el estatus de la cohorte cambió
-            if ($cohorte->isDirty('estatus_cohorte')) {
-                
-                // Iteramos sobre los períodos. Al actualizar la instancia, 
-                // se dispara automáticamente el evento updated de PeriodoAcademico.
-                foreach ($cohorte->periodosAcademicos as $periodo) {
-                    $periodo->update([
-                        'estatus_periodo' => $cohorte->estatus_cohorte
-                    ]);
-                }
-            }
-        });
+        return $this->hasMany(Persona::class, 'id_cohortes', 'id_cohortes');
     }
 }

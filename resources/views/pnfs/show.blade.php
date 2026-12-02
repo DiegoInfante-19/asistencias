@@ -1,10 +1,7 @@
 @extends('layouts.admin')
 
 @section('header')
-<x-page-header title="Programa Nacional de Formación (PNF)">
-    <li class="breadcrumb-item"><a href="{{ route('pnfs.index') }}">PNFs</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Detalle</li>
-</x-page-header>
+<x-page-header title="Programa Nacional de Formación (PNF)" />
 @endsection
 
 @section('content')
@@ -16,7 +13,7 @@
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-4">
 
                 <div class="flex-grow-1">
-                    <span class="badge {{ $pnf->vigencia_pnf ? 'bg-success' : 'bg-danger' }} px-3 py-2 mb-2 fs-6">
+                    <span class="badge {{ $pnf->vigencia_pnf ? 'bg-success-subtle text-success-emphasis border border-success' : 'bg-danger-subtle text-danger-emphasis border border-danger' }} text-uppercase fw-bold px-3 py-2 mb-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
                         {{ $pnf->vigencia_pnf ? 'Activo' : 'Inactivo' }}
                     </span>
                     <h3 class="fw-bold text-dark mb-1">{{ $pnf->nombre_pnf }}</h3>
@@ -192,7 +189,7 @@
     let updateTituloModal = document.getElementById('updateTituloModal');
     if (updateTituloModal) {
         updateTituloModal.addEventListener('show.bs.modal', function(event) {
-            let button = event.relatedTarget; // El botón que disparó el modal
+            let button = event.relatedTarget;
             let modal = this;
             
             // 1. Inyectamos la URL dinámica en el formulario
@@ -204,6 +201,12 @@
             // 3. Sincronizamos el Select del Título Base
             let tituloSelect = modal.querySelector('#edit-titulo-pnf-id');
             tituloSelect.value = button.getAttribute('data-titulo');
+
+            // 4. Sincronizamos el Select del Nivel Tramo (TSU / Ingeniería)
+            let tramoSelect = modal.querySelector('#edit-nivel-tramo');
+            if (tramoSelect) {
+                tramoSelect.value = button.getAttribute('data-tramo') || 'TSU';
+            }
             
             // Refrescar Select2 si está inicializado en tu proyecto
             if (typeof window.$ !== 'undefined') {

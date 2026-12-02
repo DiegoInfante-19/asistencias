@@ -13,7 +13,7 @@
                     <div>
                         <div class="d-flex align-items-center gap-3 mb-2">
                             <h3 class="fw-bold text-dark mb-0">Sección: {{ $seccion->nombre_seccion }}</h3>
-                            <span class="badge {{ $seccion->estatus_seccion === 'Activa' ? 'bg-success' : 'bg-secondary' }} px-3 py-2 fs-6">
+                            <span class="badge {{ $seccion->estatus_seccion === 'Activa' ? 'bg-success-subtle text-success-emphasis border border-success' : 'bg-secondary-subtle text-secondary-emphasis border border-secondary' }} text-uppercase fw-bold px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
                                 {{ $seccion->estatus_seccion }}
                             </span>
                         </div>
@@ -26,12 +26,22 @@
                             </div>
                         </div>
                         @endif
+
+                        @php
+                            $cohortesEnSeccion = $seccion->inscripciones
+                                ->map(fn($i) => $i->persona?->cohorte?->numero_cohorte)
+                                ->filter()
+                                ->unique()
+                                ->values();
+                        @endphp
                         <p class="text-muted mb-1">
-                            Cohorte: <strong class="text-primary">{{ $seccion->periodoAcademico->cohorte->numero_cohorte ?? 'N/D' }}</strong>
+                            Período Académico: <strong class="text-primary">{{ $seccion->periodoAcademico->nombre_periodo ?? 'N/D' }}</strong>
+                            @if($cohortesEnSeccion->isNotEmpty())
+                                | Cohortes inscritas: <strong>{{ $cohortesEnSeccion->implode(', ') }}</strong>
+                            @endif
                         </p>
                         <p class="text-muted mb-1">
-                            {{-- CORRECCIÓN: Compatibilidad con múltiple PNF --}}
-                            PNF: <strong>{{ $seccion->pnfs->isEmpty() ? 'N/D' : $seccion->pnfs->pluck('nombre_pnf')->implode(' / ') }}</strong> | Período: <strong>{{ $seccion->periodoAcademico ? ($seccion->periodoAcademico->fecha_inicio?->format('Y') . '-' . $seccion->periodoAcademico->fecha_fin?->format('Y')) : 'N/D' }}</strong>
+                            PNF: <strong>{{ $seccion->pnfs->isEmpty() ? 'N/D' : $seccion->pnfs->pluck('nombre_pnf')->implode(' / ') }}</strong>
                         </p>
                         <p class="text-muted mb-0 small">
                             @if($seccion->periodoAcademico && $seccion->periodoAcademico->fecha_inicio && $seccion->periodoAcademico->fecha_fin)
@@ -58,7 +68,7 @@
                     <h5 class="mb-0 fw-bold text-dark fs-6">
                         Estadísticas de la Sección
                     </h5>
-                    <span class="badge bg-primary px-3 py-2 fs-6">Total: {{ $seccion->inscripciones->count() }}</span>
+                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary text-uppercase fw-bold px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">Total: {{ $seccion->inscripciones->count() }}</span>
                 </div>
                 <div class="card-body p-3 bg-white d-flex flex-column justify-content-between">
                     <div class="accordion accordion-flush" id="subAccordionEstadisticas">
@@ -317,9 +327,9 @@
 @endsection
 
 @push('scripts')
-{{ $dataTable->html()->scripts() }}
-{{ $profesorDataTable->html()->scripts() }}
-{{ $sesionesDataTable->html()->scripts() }}
+{!! $dataTable->scripts(null, ['type' => 'module']) !!}
+{!! $profesorDataTable->scripts(null, ['type' => 'module']) !!}
+{!! $sesionesDataTable->scripts(null, ['type' => 'module']) !!}
 
 <script type="module">
     document.addEventListener('DOMContentLoaded', function() {

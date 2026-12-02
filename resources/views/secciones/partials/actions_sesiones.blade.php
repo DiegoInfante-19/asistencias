@@ -2,7 +2,7 @@
     @php
         $esEncargado = auth()->user()->isAdmin() || auth()->user()->isCoordinador();
         
-        // Reemplazado por la validación unificada de la Policy (que ya incluye el cálculo de las 48h)
+        // Valida autorización por rol y estado activo de la sección
         $puedeEditar = auth()->user()->can('update', $sesion);
     @endphp
 

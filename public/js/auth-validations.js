@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const submitBtn = form.querySelector('button[type="submit"]');
     const inputs = form.querySelectorAll('input:not([type="hidden"])');
     const reglas = window.CoreRules;
+    const camposMayusculas = ['name', 'last_name'];
 
     if (submitBtn) submitBtn.disabled = true;
 
@@ -12,7 +13,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const nombreCampo = input.name;
         const valor = input.value.trim();
         
-        // CORRECCIÓN BOOTSTRAP 5: Buscar en el contenedor padre cercano
         const contenedor = input.closest('.input-group, .mb-3, div');
         const feedback = contenedor ? contenedor.querySelector('.dynamic-feedback') : null;
         
@@ -56,7 +56,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 feedback.style.display = 'none';
             }
 
-            // Ocultar errores del backend de Laravel
             if (contenedor) {
                 const erroresLaravel = contenedor.querySelectorAll('.invalid-feedback:not(.dynamic-feedback), [role="alert"]');
                 erroresLaravel.forEach(errorLaravel => {
@@ -91,6 +90,9 @@ document.addEventListener('DOMContentLoaded', function () {
             verificarFormularioCompleto();
         });
         input.addEventListener('blur', function () {
+            if (camposMayusculas.includes(this.name)) {
+                this.value = this.value.trim().replace(/\s+/g, ' ').toUpperCase();
+            }
             validarInput(this);
             verificarFormularioCompleto();
         });

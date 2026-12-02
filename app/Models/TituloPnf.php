@@ -17,7 +17,12 @@ class TituloPnf extends Model
     protected $fillable = [
         'id_pnf',
         'id_titulo',
-        'nombre_titulo_pnf'
+        'nombre_titulo_pnf',
+        'nivel_tramo',
+    ];
+
+    protected $casts = [
+        'nivel_tramo' => 'string',
     ];
 
     /**

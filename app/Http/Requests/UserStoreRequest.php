@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use App\Models\User;
 
 class UserStoreRequest extends FormRequest
@@ -12,14 +13,26 @@ class UserStoreRequest extends FormRequest
         return true; 
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'name_users' => $this->filled('name_users')
+                ? Str::upper(preg_replace('/\s+/', ' ', trim((string) $this->name_users)))
+                : $this->name_users,
+            'last_name_users' => $this->filled('last_name_users')
+                ? Str::upper(preg_replace('/\s+/', ' ', trim((string) $this->last_name_users)))
+                : $this->last_name_users,
+        ]);
+    }
+
     public function rules()
     {
         /** @var \App\Models\User $user */
         $user = auth()->user();
 
         return [
-            'name_users'      => ['required', 'string', 'max:50', 'regex:/^[a-zA-ZñÑáéíóúÁÉÍÓÚ\s]{3,50}$/'],
-            'last_name_users' => ['required', 'string', 'max:50', 'regex:/^[a-zA-ZñÑáéíóúÁÉÍÓÚ\s]{3,50}$/'],
+            'name_users'      => ['required', 'string', 'max:50', 'regex:/^[A-ZÑÁÉÍÓÚ\s]{3,50}$/u'],
+            'last_name_users' => ['required', 'string', 'max:50', 'regex:/^[A-ZÑÁÉÍÓÚ\s]{3,50}$/u'],
             'cedula_users'    => ['required', 'string', 'unique:users,cedula_users', 'regex:/^\d{6,8}$/'],
             'email_users'     => ['required', 'string', 'email:rfc,dns', 'unique:users,email_users', 'regex:/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/'],
             'username'        => ['required', 'string', 'max:20', 'unique:users,username', 'regex:/^[A-Z](?=.*\d)[a-zA-Z0-9_]{3,19}$/'],

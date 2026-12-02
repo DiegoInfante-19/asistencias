@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class SeccionController extends Controller
 {
@@ -30,7 +31,7 @@ class SeccionController extends Controller
         $pnfs = Pnf::all();
         $profesores = Profesor::with('user')->get();
         $empresas = Empresa::all();
-        $periodos = PeriodoAcademico::with('cohorte')->get();
+        $periodos = PeriodoAcademico::with('cohortesIniciadas')->get();
 
         return $dataTable->render('secciones.index', compact('pnfs', 'profesores', 'empresas', 'periodos'));
     }
@@ -66,7 +67,7 @@ class SeccionController extends Controller
         }
 
         $seccion->load([
-            'periodoAcademico.cohorte', 
+            'periodoAcademico.cohortesIniciadas', 
             'pnfs',
             'profesores.user', 
             'profesores.pnf', 
@@ -103,9 +104,9 @@ class SeccionController extends Controller
 
         return view('secciones.show', compact('seccion', 'estudiantesDisponibles', 'profesoresDisponibles'))
             ->with([
-                'dataTable' => $dataTable->with('seccion', $seccion),
-                'profesorDataTable' => $profesorDataTable->with('seccion', $seccion),
-                'sesionesDataTable' => $sesionesDataTable->with('id_seccion', $seccion->id_seccion)
+                'dataTable' => $dataTable->with('seccion', $seccion)->html(),
+                'profesorDataTable' => $profesorDataTable->with('seccion', $seccion)->html(),
+                'sesionesDataTable' => $sesionesDataTable->with('id_seccion', $seccion->id_seccion)->html(),
             ]);
     }
 
@@ -144,7 +145,6 @@ class SeccionController extends Controller
         
         try {
             DB::transaction(function() use ($seccion) {
-                // Desvinculamos las relaciones de la tabla pivote pnf_seccion
                 $seccion->pnfs()->detach();
                 $seccion->delete();
             });
@@ -213,12 +213,34 @@ class SeccionController extends Controller
         }
 
         $request->validate([
-            'id_profesor' => 'required|exists:profesores,id_profesor'
+            'id_profesor' => ['required', 'integer', 'exists:profesores,id_profesor'],
+            'alcance_pnf' => ['nullable', 'integer', Rule::in([Seccion::ALCANCE_TODOS_PNF, Seccion::ALCANCE_SOLO_PNF_ASIGNADO])],
         ]);
 
-        $seccion->profesores()->syncWithoutDetaching([$request->id_profesor]);
+        $alcance = (int) $request->input('alcance_pnf', Seccion::ALCANCE_TODOS_PNF);
+
+        $seccion->profesores()->syncWithoutDetaching([
+            $request->id_profesor => ['alcance_pnf' => $alcance],
+        ]);
 
         return back()->with('success', 'Profesor asignado a la sección exitosamente.');
+    }
+
+    public function actualizarAlcanceProfesor(Request $request, Seccion $seccion, $id_profesor): RedirectResponse
+    {
+        if (!$seccion->estaActiva()) {
+            return back()->with('error', 'Acción denegada: La sección está inactiva y su carga docente está bloqueada.');
+        }
+
+        $request->validate([
+            'alcance_pnf' => ['required', 'integer', Rule::in([Seccion::ALCANCE_TODOS_PNF, Seccion::ALCANCE_SOLO_PNF_ASIGNADO])],
+        ]);
+
+        $seccion->profesores()->updateExistingPivot($id_profesor, [
+            'alcance_pnf' => (int) $request->input('alcance_pnf'),
+        ]);
+
+        return back()->with('success', 'Alcance de PNF del docente actualizado correctamente.');
     }
 
     public function removerProfesor(Seccion $seccion, $id_profesor): RedirectResponse

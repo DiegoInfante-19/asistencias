@@ -9,19 +9,43 @@ use Illuminate\Auth\Access\Response;
 
 class SesionPolicy
 {
-    public function before(User $user, string $ability): ?bool
+    /**
+     * Verifica si un usuario tiene autorización operativa sobre la sección de la sesión.
+     */
+    private function puedeOperarEnSeccion(User $user, Sesion $sesion): Response|bool
     {
-        if (method_exists($user, 'isAdministrador') && $user->isAdministrador()) {
-            return true;
+        $seccion = $sesion->seccion;
+
+        if (!$seccion || !$seccion->estaActiva()) {
+            return Response::deny('Esta sesión pertenece a una sección inactiva y su histórico se encuentra bloqueado.');
         }
-        if (method_exists($user, 'isCoordinador') && $user->isCoordinador()) {
-            return true;
-        }
-        if (method_exists($user, 'isAdmin') && $user->isAdmin()) {
+
+        if ($this->esDirectivo($user)) {
             return true;
         }
 
-        return null; 
+        if ($user->isProfesor()) {
+            $idProfesor = $user->profesor?->id_profesor;
+
+            $pertenece = $idProfesor && $seccion->profesores()
+                ->where('profesores.id_profesor', $idProfesor)
+                ->exists();
+
+            if (!$pertenece) {
+                return Response::deny('No tiene autorización para operar sobre sesiones de esta sección.');
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private function esDirectivo(User $user): bool
+    {
+        return (method_exists($user, 'isAdministrador') && $user->isAdministrador())
+            || (method_exists($user, 'isCoordinador') && $user->isCoordinador())
+            || (method_exists($user, 'isAdmin') && $user->isAdmin());
     }
 
     public function viewAny(User $user): bool
@@ -31,11 +55,16 @@ class SesionPolicy
 
     public function view(User $user, Sesion $sesion): bool
     {
+        if ($this->esDirectivo($user)) {
+            return true;
+        }
+
         if ($user->isProfesor()) {
             $idProfesor = $user->profesor?->id_profesor;
             return $sesion->profesorPerteneceASeccion($idProfesor);
         }
-        return true;
+
+        return false;
     }
 
     public function create(User $user, ?Seccion $seccion = null): Response|bool
@@ -43,32 +72,36 @@ class SesionPolicy
         if ($seccion && !$seccion->estaActiva()) {
             return Response::deny('La sección se encuentra inactiva; no se permiten nuevas sesiones.');
         }
-        return true;
+
+        return $this->esDirectivo($user);
     }
 
+    /**
+     * Habilidad operativa diaria: tomar/modificar asistencias y editar el tema/observación de la clase.
+     */
+    public function registrarClase(User $user, Sesion $sesion): Response|bool
+    {
+        return $this->puedeOperarEnSeccion($user, $sesion);
+    }
+
+    /**
+     * Modificación estructural de la sesión (fecha, profesor asignado): solo directivos en secciones activas.
+     */
     public function update(User $user, Sesion $sesion): Response|bool
     {
-        if ($sesion->relationLoaded('seccion') ? $sesion->seccion && !$sesion->seccion->estaActiva() : !$sesion->seccion->estaActiva()) {
-            return Response::deny('Esta sesión pertenece a una sección inactiva y su histórico se encuentra bloqueado.');
+        if (!$this->esDirectivo($user)) {
+            return Response::deny('Solo administradores o coordinadores pueden modificar la programación de la sesión.');
         }
 
-        if ($user->isProfesor()) {
-            $idProfesor = $user->profesor?->id_profesor;
-
-            if (!$sesion->profesorPerteneceASeccion($idProfesor)) {
-                return Response::deny('No tiene autorización para modificar sesiones de esta sección.');
-            }
-        }
-
-        return true;
+        return $this->puedeOperarEnSeccion($user, $sesion);
     }
 
     public function delete(User $user, Sesion $sesion): Response|bool
     {
-        if ($user->isProfesor()) {
+        if (!$this->esDirectivo($user)) {
             return Response::deny('Los profesores no pueden anular sesiones. Contacte al encargado.');
         }
 
-        return true;
+        return $this->puedeOperarEnSeccion($user, $sesion);
     }
 }

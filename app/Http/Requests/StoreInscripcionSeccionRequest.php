@@ -1,5 +1,7 @@
 <?php
+
 namespace App\Http\Requests;
+
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
 
@@ -18,14 +20,13 @@ class StoreInscripcionSeccionRequest extends FormRequest
                 'exists:personas,id_personas',
                 // REGLA 1: Impedir doble inscripción activa en el sistema
                 function ($attribute, $value, $fail) {
-                    // Solo bloqueamos si la nueva inscripción que intentan crear es "Activo"
                     if (request()->input('estatus_inscripcion') === 'Activo') {
                         $inscripcionActiva = DB::table('inscripciones_secciones')
                             ->where('id_personas', $value)
                             ->where('estatus_inscripcion', 'Activo')
                             ->whereNull('deleted_at')
                             ->exists();
-                        
+
                         if ($inscripcionActiva) {
                             $fail('El estudiante ya cuenta con una matrícula activa en otra sección. Debe retirarlo de su sección actual antes de registrar una nueva.');
                         }
@@ -52,17 +53,16 @@ class StoreInscripcionSeccionRequest extends FormRequest
             $idPersona = $this->input('id_personas');
             $idSeccionRequerida = $this->input('id_seccion');
 
-            // 1. Expediente base del estudiante (PNF)
-            $expediente = DB::table('titulacion_personas')
+            // 1. Obtener todos los PNF activos en los expedientes del estudiante
+            $pnfsEstudiante = DB::table('titulacion_personas')
                 ->where('id_personas', $idPersona)
-                ->first();
+                ->whereNull('deleted_at')
+                ->pluck('id_pnf')
+                ->filter()
+                ->unique()
+                ->toArray();
 
-            // 2. Sección destino (PNF)
-            $seccion = DB::table('secciones')
-                ->where('id_seccion', $idSeccionRequerida)
-                ->first();
-
-            if (!$expediente) {
+            if (empty($pnfsEstudiante)) {
                 $validator->errors()->add(
                     'id_seccion',
                     'Bloqueo de seguridad: El estudiante no tiene un expediente académico configurado.'
@@ -70,11 +70,16 @@ class StoreInscripcionSeccionRequest extends FormRequest
                 return;
             }
 
-            // REGLA CRUZADA: Coherencia de PNF entre el expediente y la sección mixta
-            if ($seccion && $seccion->id_pnf !== $expediente->id_pnf) {
+            // 2. Verificar en la tabla pivote pnf_seccion si la sección admite al menos uno de sus PNF
+            $admitePnf = DB::table('pnf_seccion')
+                ->where('id_seccion', $idSeccionRequerida)
+                ->whereIn('id_pnf', $pnfsEstudiante)
+                ->exists();
+
+            if (!$admitePnf) {
                 $validator->errors()->add(
                     'id_seccion',
-                    'Inconsistencia lógica: Intento de inscripción en una sección cuyo PNF no coincide con el expediente del estudiante.'
+                    'Inconsistencia lógica: La sección seleccionada no admite ninguno de los PNF registrados en el expediente del estudiante.'
                 );
             }
         });
@@ -83,14 +88,14 @@ class StoreInscripcionSeccionRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'id_personas.required'   => 'Debe seleccionar un participante.',
-            'id_personas.exists'      => 'El participante seleccionado no existe en el sistema.',
-            'id_seccion.required'      => 'Debe seleccionar una sección académica.',
-            'id_seccion.exists'         => 'La sección seleccionada no es válida.',
-            'fecha_inscripcion.required' => 'La fecha de inscripción es obligatoria.',
-            'fecha_inscripcion.date'      => 'Formato de fecha inválido.',
+            'id_personas.required'         => 'Debe seleccionar un participante.',
+            'id_personas.exists'           => 'El participante seleccionado no existe en el sistema.',
+            'id_seccion.required'          => 'Debe seleccionar una sección académica.',
+            'id_seccion.exists'            => 'La sección seleccionada no es válida.',
+            'fecha_inscripcion.required'   => 'La fecha de inscripción es obligatoria.',
+            'fecha_inscripcion.date'       => 'Formato de fecha inválido.',
             'estatus_inscripcion.required' => 'El estatus de la inscripción es obligatorio.',
-            'estatus_inscripcion.in'        => 'El estatus debe ser Activo, Retirado o Finalizado.',
+            'estatus_inscripcion.in'       => 'El estatus debe ser Activo, Retirado o Finalizado.',
         ];
     }
 }

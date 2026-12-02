@@ -5,35 +5,51 @@ namespace App\Http\Controllers;
 use App\Models\PeriodoAcademico;
 use App\Models\Pnf;
 use App\Models\Profesor;
+use App\DataTables\PeriodosAcademicosDataTable;
+use App\DataTables\CohortesDataTable;
+use App\DataTables\SeccionDataTable;
 use Illuminate\Http\Request;
-use App\DataTables\CohortesDataTable; 
-use App\DataTables\SeccionDataTable; // CORREGIDO: Singular, coincide con tu archivo real
 
 class EstructuraAcademicaController extends Controller
 {
     /**
-     * NIVEL 1: Muestra la vista principal con el DataTable de Cohortes y Períodos.
+     * NIVEL 1: Muestra la vista principal con Períodos Académicos y Cohortes en pestañas independientes.
      */
-    public function index(CohortesDataTable $dataTable)
-    {
-        if (request()->ajax() || request()->wantsJson()) {
-            return $dataTable->ajax();
+    public function index(
+        Request $request,
+        PeriodosAcademicosDataTable $periodosDataTable,
+        CohortesDataTable $cohortesDataTable
+    ) {
+        if ($request->ajax() || $request->wantsJson()) {
+            if ($request->get('table') === 'cohortes-table') {
+                return $cohortesDataTable->ajax();
+            }
+
+            return $periodosDataTable->ajax();
         }
 
-        return $dataTable->render('estructura_academica.index');
+        $periodos = PeriodoAcademico::with('cohortesIniciadas')
+            ->withCount('secciones')
+            ->orderByDesc('fecha_inicio')
+            ->get();
+
+        return view('estructura_academica.index', [
+            'periodosDataTable' => $periodosDataTable->html(),
+            'cohortesDataTable' => $cohortesDataTable->html(),
+            'periodos'          => $periodos,
+        ]);
     }
 
     /**
      * NIVEL 2: Muestra las secciones correspondientes a un período específico.
      */
-    public function seccionesPorPeriodo(PeriodoAcademico $periodo, SeccionDataTable $dataTable) // CORREGIDO: Singular
+    public function seccionesPorPeriodo(PeriodoAcademico $periodo, SeccionDataTable $dataTable)
     {
-        // Blindaje AJAX para el Nivel 2
         if (request()->ajax() || request()->wantsJson()) {
             return $dataTable->with('id_periodo', $periodo->id_periodo)->ajax();
         }
 
-        $periodo->load('cohorte');
+        $periodo->load('cohortesIniciadas');
 
         $pnfs = Pnf::all();
         $profesores = Profesor::with('user')->get();

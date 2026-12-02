@@ -2,11 +2,15 @@
 
 namespace App\DataTables;
 
+use App\Enums\NivelAcademico;
+use App\Models\Seccion;
 use App\Models\Sesion;
 use Yajra\DataTables\EloquentDataTable;
 use Yajra\DataTables\Html\Builder as HtmlBuilder;
 use Yajra\DataTables\Html\Column;
+use Yajra\DataTables\Html\Button;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 
 class SesionesPorSeccionDataTable extends BaseDataTable
@@ -15,7 +19,7 @@ class SesionesPorSeccionDataTable extends BaseDataTable
 
     public function withIdSeccion(int $idSeccion): self
     {
-        $this->idSeccion =$idSeccion;
+        $this->idSeccion = $idSeccion;
         return $this;
     }
 
@@ -24,60 +28,79 @@ class SesionesPorSeccionDataTable extends BaseDataTable
         return EloquentDataTable::create($query)
             ->addIndexColumn()
             ->editColumn('fecha_sesion', function ($sesion) {
-                // Configuramos Carbon en español para obtener el día y mes detallados
                 $carbonDate = Carbon::parse($sesion->fecha_sesion)->locale('es');
                 $diaSemana = ucfirst($carbonDate->dayName);
-                $diaMes =$carbonDate->format('d');
-                $mes =$carbonDate->monthName;
-                $anio =$carbonDate->format('Y');
+                $diaMes = $carbonDate->format('d');
+                $mes = $carbonDate->monthName;
+                $anio = $carbonDate->format('Y');
 
-                $formatoFecha = "{$diaSemana}, {$diaMes} de {$mes} del año {$anio}";
-
-                return '<i class="bi bi-calendar-event me-1 text-secondary"></i> <span class="fw-semibold text-dark">' . $formatoFecha . '</span>';
-            })
-            ->addColumn('profesor_nombre', function ($sesion) {$nombre = trim(($sesion->profesor->user->name_users ?? '') . ' ' . ($sesion->profesor->user->last_name_users ?? ''));
-                return '<span class="fw-bold text-dark">' . ($nombre ?: 'Sin asignar') . '</span>';
+                return e("{$diaSemana}, {$diaMes} de {$mes} del año {$anio}");
             })
             ->editColumn('observacion_sesion', function ($sesion) {
-                $obs =$sesion->observacion_sesion ?? 'Sin observaciones';
-                return '<span class="d-inline-block text-truncate" style="max-width: 280px;" title="' . e($obs) . '">' . e($obs) . '</span>';
+                $obs = $sesion->observacion_sesion ?? 'Sin observaciones';
+                return '<span class="d-inline-block text-truncate" style="max-width: 320px;" title="' . e($obs) . '">' . e($obs) . '</span>';
             })
-            // NUEVA COLUMNA: Estado de Asistencia
             ->addColumn('estado_asistencia', function ($sesion) {
-                // withExists('asistencias') en la consulta nos crea este atributo booleano mágicamente
                 if ($sesion->asistencias_exists) {
-                    return '<span class="badge bg-success shadow-sm px-2 py-1">Registrada</span>';
+                    return $this->renderStatusBadge('Registrada', 'success', 'bi-check-circle-fill');
                 }
-                return '<span class="badge bg-warning text-dark shadow-sm px-2 py-1">Pendiente</span>';
+                return $this->renderStatusBadge('Pendiente', 'warning');
             })
             ->addColumn('action', function ($sesion) {
                 return view('sesiones.partials.actions_por_seccion', compact('sesion'))->render();
             })
-            // Agregamos 'estado_asistencia' para que parsee el HTML de los badges
-            ->rawColumns(['fecha_sesion', 'profesor_nombre', 'observacion_sesion', 'estado_asistencia', 'action'])
+            ->rawColumns(['observacion_sesion', 'estado_asistencia', 'action'])
             ->setRowId('id_sesiones');
     }
 
     public function query(Sesion $model): EloquentBuilder
     {
-        /** @var \App\Models\User $user */$user = auth()->user();
+        /** @var \App\Models\User|null $user */
+        $user = Auth::user();
+        $profesor = ($user && $user->isProfesor()) ? $user->profesor : null;
+        $seccion = Seccion::with(['pnfs', 'profesores'])->find($this->idSeccion);
+        $idsPnfPermitidos = $seccion ? $seccion->pnfIdsPermitidosParaProfesor($profesor) : [];
 
-        $query =$model->newQuery()
-            ->select('sesiones.*') 
-            ->with(['profesor.user'])
-            ->withExists('asistencias') 
+        // Closure reutilizable que acota las asistencias al alcance PNF y tramo académico del profesor
+        $filtroAsistenciaPorNivel = function (EloquentBuilder $qAsistencia) use ($profesor, $idsPnfPermitidos) {
+            if (!$profesor) {
+                return;
+            }
+
+            $nivel = $profesor->nivel_asignado instanceof NivelAcademico
+                ? $profesor->nivel_asignado
+                : ($profesor->nivel_asignado ? NivelAcademico::tryFrom($profesor->nivel_asignado) : null);
+
+            if (!$nivel || empty($idsPnfPermitidos)) {
+                $qAsistencia->whereRaw('1 = 0');
+                return;
+            }
+
+            $tramosPermitidos = $nivel->tramosPermitidos();
+
+            $qAsistencia->whereHas('inscripcionSeccion.persona.titulacionPersonas', function (EloquentBuilder $qTitulacion) use ($idsPnfPermitidos, $nivel, $tramosPermitidos) {
+                $qTitulacion->whereIn('id_pnf', $idsPnfPermitidos);
+
+                if ($nivel !== NivelAcademico::MIXTO) {
+                    $qTitulacion->whereHas('tituloPnf', function (EloquentBuilder $qTituloPnf) use ($tramosPermitidos) {
+                        $qTituloPnf->whereIn('nivel_tramo', $tramosPermitidos);
+                    });
+                }
+            });
+        };
+
+        $query = $model->newQuery()
+            ->select('sesiones.*')
+            ->withExists(['asistencias' => $filtroAsistenciaPorNivel])
             ->where('id_seccion', $this->idSeccion);
 
-        // RESTRICCIÓN ELIMINADA:
-        // Se borró el filtro `$query->where('sesiones.id_profesor', $profesorId);` 
-        // para permitir que todos los profesores de la sección vean las sesiones.
-
-        // LÓGICA DEL FILTRO DE ASISTENCIA
         if ($this->request()->filled('filtro_asistencia')) {
-            $estado =$this->request()->get('filtro_asistencia');
-            
-            if ($estado === 'registrada') {$query->has('asistencias'); // Solo sesiones con asistencia
-            } elseif ($estado === 'pendiente') {$query->doesntHave('asistencias'); // Solo sesiones sin asistencia
+            $estado = $this->request()->get('filtro_asistencia');
+
+            if ($estado === 'registrada') {
+                $query->whereHas('asistencias', $filtroAsistenciaPorNivel);
+            } elseif ($estado === 'pendiente') {
+                $query->whereDoesntHave('asistencias', $filtroAsistenciaPorNivel);
             }
         }
 
@@ -91,26 +114,39 @@ class SesionesPorSeccionDataTable extends BaseDataTable
 
     public function html(): HtmlBuilder
     {
+        $user = Auth::user();
+        $esDirectivo = $user && ($user->isAdmin() || $user->isCoordinador());
+
+        $buttons = [];
+
+        if ($esDirectivo) {
+            $buttons = [
+                Button::make('excel')->text('<i class="bi bi-file-earmark-excel"></i> Excel')->addClass('btn btn-success btn-sm shadow-sm'),
+                Button::make('pdf')->text('<i class="bi bi-file-earmark-pdf"></i> PDF')->addClass('btn btn-danger btn-sm shadow-sm'),
+                Button::make('print')->text('<i class="bi bi-printer"></i> Imprimir')->addClass('btn btn-secondary btn-sm shadow-sm'),
+                Button::make('colvis')->text('<i class="bi bi-layout-three-columns me-1"></i> Columnas')->addClass('btn btn-outline-secondary btn-sm shadow-sm')
+            ];
+        }
+
         return $this->sharedHtmlBuilder()
             ->ajax([
                 'url' => route('clases.secciones.sesiones', $this->idSeccion),
                 'data' => 'function(d) {
-                    // Enviamos el valor del select al servidor en cada recarga
                     d.filtro_asistencia = $("#filtro_asistencia").val();
                 }'
             ])
-            ->orderBy(1, 'desc');
+            ->orderBy(1, 'desc')
+            ->buttons($buttons);
     }
 
     protected function getColumns(): array
     {
         return [
-            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center'),
-            Column::make('fecha_sesion')->title('Fecha de Clase'),
-            Column::make('profesor_nombre')->title('Profesor Responsable')->searchable(false)->orderable(false),
-            // Agregamos la nueva columna a la tabla
+            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center align-middle'),
+            Column::make('fecha_sesion')->title('Fecha de Clase')->addClass('align-middle'),
+            Column::make('observacion_sesion')->title('Tema / Observación')->addClass('align-middle'),
             Column::make('estado_asistencia')->title('Asistencia')->searchable(false)->orderable(false)->addClass('text-center align-middle'),
-            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width(160)->addClass('text-center'),
+            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width(160)->addClass('text-center align-middle'),
         ];
     }
 }

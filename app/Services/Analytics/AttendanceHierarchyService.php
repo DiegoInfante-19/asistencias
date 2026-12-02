@@ -21,35 +21,42 @@ class AttendanceHierarchyService
         }
         $pnfs = $pnfsQuery->get();
 
-        // 2. Calcular los Miércoles Hábiles del Período Activo (FASE 1)
-        // Estructura: ['2026-10' => ['nombre' => 'OCTUBRE 2026', 'total_clases' => 4, 'fechas' => ['2026-10-07', ...]]]
-        $calendarioMiercoles = $this->calcularMiercolesHabilesPorMes();
-
-        // Extraemos un arreglo simple para los encabezados de la tabla ['2026-10' => 'OCTUBRE 2026']
-        $mesesPeriodo = [];
-        foreach ($calendarioMiercoles as $mesKey => $data) {
-            $mesesPeriodo[$mesKey] = $data['nombre'];
-        }
+        // 2. Obtener el período objetivo (el solicitado o el activo más reciente)
+        $periodoObjetivo = $this->resolverPeriodoObjetivo($request);
+        $calendarioBase = $this->calcularMiercolesHabilesPorMes($periodoObjetivo);
 
         $estructuraFinal = [];
 
         foreach ($pnfs as $pnf) {
-            // FASE 1.1: Filtrar estricto por Período Académico Activo
             $inscripcionesQuery = InscripcionSeccion::with([
                 'persona.empresaPersona.empresa',
                 'seccion.periodoAcademico',
-                'asistencias.sesion'
+                'seccion.sesiones',
+                'asistencias.sesion',
             ])
                 ->where('estatus_inscripcion', 'Activo')
                 ->whereHas('seccion.pnfs', function ($q) use ($pnf) {
                     $q->where('pnfs.id_pnf', $pnf->id_pnf);
                 })
-                ->whereHas('seccion.periodoAcademico', function ($q) {
-                    $q->where('estatus_periodo', 'Activo');
+                // En secciones compartidas (Multi-PNF), asigna cada estudiante a su propio PNF
+                ->where(function ($q) use ($pnf) {
+                    $q->whereHas('persona.titulacionPersonas', function ($sub) use ($pnf) {
+                        $sub->where('id_pnf', $pnf->id_pnf);
+                    })->orWhereDoesntHave('persona.titulacionPersonas');
                 });
 
+            if ($periodoObjetivo) {
+                $inscripcionesQuery->whereHas('seccion', function ($q) use ($periodoObjetivo) {
+                    $q->where('id_periodo', $periodoObjetivo->id_periodo);
+                });
+            } else {
+                $inscripcionesQuery->whereHas('seccion.periodoAcademico', function ($q) {
+                    $q->whereRaw('LOWER(estatus_periodo) = ?', ['activo']);
+                });
+            }
+
             if ($request->filled('cohorte')) {
-                $inscripcionesQuery->whereHas('seccion.periodoAcademico', function ($q) use ($request) {
+                $inscripcionesQuery->whereHas('persona', function ($q) use ($request) {
                     $q->where('id_cohortes', $request->cohorte);
                 });
             }
@@ -66,6 +73,54 @@ class AttendanceHierarchyService
 
             if ($inscripciones->isEmpty()) {
                 continue;
+            }
+
+            // Copiar calendario base e incorporar fechas reales de sesiones creadas en estas secciones
+            $calendarioPnf = $calendarioBase;
+
+            foreach ($inscripciones as $ins) {
+                $sesionesReales = collect();
+
+                if ($ins->seccion && $ins->seccion->relationLoaded('sesiones')) {
+                    $sesionesReales = $sesionesReales->merge($ins->seccion->sesiones);
+                }
+
+                foreach ($ins->asistencias as $asistencia) {
+                    if ($asistencia->sesion) {
+                        $sesionesReales->push($asistencia->sesion);
+                    }
+                }
+
+                foreach ($sesionesReales as $sesion) {
+                    if (!$sesion || !$sesion->fecha_sesion) {
+                        continue;
+                    }
+
+                    $fechaSesion = Carbon::parse($sesion->fecha_sesion);
+                    $mesKey = $fechaSesion->format('Y-m');
+                    $fechaStr = $fechaSesion->format('Y-m-d');
+
+                    if (!isset($calendarioPnf[$mesKey])) {
+                        $calendarioPnf[$mesKey] = [
+                            'nombre'       => mb_strtoupper($fechaSesion->copy()->locale('es')->translatedFormat('F Y')),
+                            'fechas'       => [],
+                            'total_clases' => 0,
+                        ];
+                    }
+
+                    if (!in_array($fechaStr, $calendarioPnf[$mesKey]['fechas'], true)) {
+                        $calendarioPnf[$mesKey]['fechas'][] = $fechaStr;
+                        sort($calendarioPnf[$mesKey]['fechas']);
+                        $calendarioPnf[$mesKey]['total_clases'] = count($calendarioPnf[$mesKey]['fechas']);
+                    }
+                }
+            }
+
+            ksort($calendarioPnf);
+
+            $mesesPeriodo = [];
+            foreach ($calendarioPnf as $mesKey => $data) {
+                $mesesPeriodo[$mesKey] = $data['nombre'];
             }
 
             $empresasAgrupadas = [];
@@ -86,74 +141,65 @@ class AttendanceHierarchyService
                 $estudiantesTotalesPnf += $cantidadTrabajadores;
 
                 $asistenciasPorMesEmpresa = array_fill_keys(array_keys($mesesPeriodo), 0);
-                $estudiantesDetalle = []; // Array anidado para la fila desplegable de estudiantes
+                $estudiantesDetalle = [];
 
                 foreach ($listaInscripciones as $ins) {
                     $persona = $ins->persona;
                     $asistenciasEstudiante = array_fill_keys(array_keys($mesesPeriodo), 0);
-
-                    // Mapa de estatus por día para el semáforo y desglose (Ej: '2026-10-07' => 'presente')
                     $estatusPorDia = [];
 
-                    // Recorremos las asistencias registradas del estudiante
                     foreach ($ins->asistencias as $asistencia) {
                         if ($asistencia->sesion && $asistencia->sesion->fecha_sesion) {
                             $fechaSesion = Carbon::parse($asistencia->sesion->fecha_sesion);
                             $mesKey = $fechaSesion->format('Y-m');
                             $fechaStr = $fechaSesion->format('Y-m-d');
-                            $estado = strtolower($asistencia->estado_asistencia);
 
-                            // Registrar el estado para el desglose diario (Nivel 6)
+                            $estado = $asistencia->estado_asistencia instanceof \BackedEnum
+                                ? strtolower($asistencia->estado_asistencia->value)
+                                : strtolower((string) $asistencia->estado_asistencia);
+
                             $estatusPorDia[$fechaStr] = $estado;
 
-                            // Si la sesión pertenece a un mes de nuestro calendario de miércoles hábiles
-                            if (isset($calendarioMiercoles[$mesKey])) {
-                                // Asistencias válidas (Aval)
-                                if (in_array($estado, ['presente', 'tarde', 'justificada'])) {
-                                    $asistenciasEstudiante[$mesKey]++;
-                                    $asistenciasPorMesEmpresa[$mesKey]++;
-                                    $acumuladoMesesPnf[$mesKey]++;
-                                }
+                            if (isset($calendarioPnf[$mesKey]) && in_array($estado, ['presente', 'tarde', 'justificada'], true)) {
+                                $asistenciasEstudiante[$mesKey]++;
+                                $asistenciasPorMesEmpresa[$mesKey]++;
+                                $acumuladoMesesPnf[$mesKey]++;
                             }
                         }
                     }
 
-                    // --- CÁLCULO CENTRALIZADO DE MÉTRICAS (TRAIT) ---
-                    // Delegamos la responsabilidad matemática al modelo, asegurando igualdad total con Datatables
-                    $metricas = $ins->metricas_semaforo;
-
                     $estudiantesDetalle[] = [
-                        'cedula' => $persona->cedula_personas ?? 'N/A', 
-                        'nombre' => $persona->nombre_completo ?? trim(($persona->primer_nombre_persona ?? '') . ' ' . ($persona->primer_apellido_persona ?? '')), 
+                        'cedula'            => $persona->cedula_personas ?? 'N/A',
+                        'nombre'            => $persona->nombre_completo ?? trim(($persona->primer_nombre_personas ?? '') . ' ' . ($persona->primer_apellido_personas ?? '')),
                         'asistencias_meses' => $asistenciasEstudiante,
-                        'estatus_diario' => $estatusPorDia,
-                        'metricas' => $metricas // Array unificado: texto, clase_css, porcentaje
+                        'estatus_diario'    => $estatusPorDia,
+                        'metricas'          => $ins->metricas_semaforo,
                     ];
                 }
 
-                // Calcular el Universo de Asistencias Posibles (UAP) para la Empresa en cada mes
+                // Calcular Universo de Asistencias Posibles (UAP) para la Empresa en cada mes
                 $porcentajeEmpresa = [];
                 foreach ($mesesPeriodo as $mesKey => $mesNombre) {
-                    $clasesDelMes = $calendarioMiercoles[$mesKey]['total_clases'] ?? 0;
-                    $uapMes = $cantidadTrabajadores * $clasesDelMes; // FASE 2.1: UAP = E * Mh
+                    $clasesDelMes = $calendarioPnf[$mesKey]['total_clases'] ?? 0;
+                    $uapMes = $cantidadTrabajadores * $clasesDelMes;
 
-                    $uapMesesPnf[$mesKey] += $uapMes; // Sumar al UAP general del PNF
+                    $uapMesesPnf[$mesKey] += $uapMes;
 
                     $porcentajeEmpresa[$mesKey] = $uapMes > 0
                         ? round(($asistenciasPorMesEmpresa[$mesKey] / $uapMes) * 100, 2)
-                        : null; // null si el mes tuvo 0 clases
+                        : null;
                 }
 
                 $empresasAgrupadas[] = [
-                    'nombre_empresa' => $nombreEmpresa,
+                    'nombre_empresa'        => $nombreEmpresa,
                     'cantidad_trabajadores' => $cantidadTrabajadores,
-                    'asistencias_meses' => $asistenciasPorMesEmpresa,
-                    'porcentaje_meses' => $porcentajeEmpresa,
-                    'estudiantes' => $estudiantesDetalle // FASE 2.2: Jerarquía anidada lista
+                    'asistencias_meses'     => $asistenciasPorMesEmpresa,
+                    'porcentaje_meses'      => $porcentajeEmpresa,
+                    'estudiantes'           => $estudiantesDetalle,
                 ];
             }
 
-            // FASE 2.1: Calcular Porcentaje de Participación por Mes para el PNF usando UAP
+            // Porcentaje de Participación por Mes para el PNF
             $porcentajeParticipacionMeses = [];
             foreach ($mesesPeriodo as $mesKey => $mesNombre) {
                 $totalAsistenciasMes = $acumuladoMesesPnf[$mesKey];
@@ -161,44 +207,49 @@ class AttendanceHierarchyService
 
                 $porcentajeParticipacionMeses[$mesKey] = $uapPnfMes > 0
                     ? round(($totalAsistenciasMes / $uapPnfMes) * 100, 2)
-                    : null; // null indicará 0 clases en la vista
+                    : null;
             }
 
             $estructuraFinal[] = [
-                'id_pnf' => $pnf->id_pnf,
-                'nombre_pnf' => $pnf->nombre_pnf,
-                'total_estudiantes' => $estudiantesTotalesPnf,
-                'meses_periodo' => $mesesPeriodo,
-                'calendario_dias' => $calendarioMiercoles, // Pasamos el detalle de los días a la vista
-                'empresas' => $empresasAgrupadas,
-                'totales_meses_pnf' => $acumuladoMesesPnf,
-                'porcentaje_participacion_meses' => $porcentajeParticipacionMeses
+                'id_pnf'                         => $pnf->id_pnf,
+                'nombre_pnf'                     => $pnf->nombre_pnf,
+                'total_estudiantes'              => $estudiantesTotalesPnf,
+                'meses_periodo'                  => $mesesPeriodo,
+                'calendario_dias'                => $calendarioPnf,
+                'empresas'                       => $empresasAgrupadas,
+                'totales_meses_pnf'              => $acumuladoMesesPnf,
+                'porcentaje_participacion_meses' => $porcentajeParticipacionMeses,
             ];
         }
 
         return $estructuraFinal;
     }
 
-    /**
-     * FASE 1.2: Calcula los miércoles hábiles reales basados en el período activo y los recesos.
-     */
-    private function calcularMiercolesHabilesPorMes(): array
+    private function resolverPeriodoObjetivo(Request $request): ?PeriodoAcademico
     {
-        $periodo = PeriodoAcademico::where('estatus_periodo', 'Activo')->first();
+        if ($request->filled('periodo')) {
+            return PeriodoAcademico::find($request->periodo);
+        }
 
+        return PeriodoAcademico::whereRaw('LOWER(estatus_periodo) = ?', ['activo'])
+            ->orderBy('fecha_inicio', 'desc')
+            ->first()
+            ?? PeriodoAcademico::orderBy('fecha_inicio', 'desc')->first();
+    }
+
+    private function calcularMiercolesHabilesPorMes(?PeriodoAcademico $periodo): array
+    {
         if (!$periodo || !$periodo->fecha_inicio || !$periodo->fecha_fin) {
             return [];
         }
 
-        $inicio = Carbon::parse($periodo->fecha_inicio);
-        $fin = Carbon::parse($periodo->fecha_fin);
+        $inicio = Carbon::parse($periodo->fecha_inicio)->startOfDay();
+        $fin = Carbon::parse($periodo->fecha_fin)->endOfDay();
 
-        // Obtener recesos que suspenden actividades dentro del rango
         $recesos = PeriodoReceso::where('suspension_actividades', 1)
-            ->where(function ($q) use ($inicio, $fin) {
-                $q->whereBetween('fecha_inicio_periodo_receso', [$inicio, $fin])
-                    ->orWhereBetween('fecha_fin_periodo_receso', [$inicio, $fin]);
-            })->get();
+            ->whereDate('fecha_inicio_periodo_receso', '<=', $fin->toDateString())
+            ->whereDate('fecha_fin_periodo_receso', '>=', $inicio->toDateString())
+            ->get();
 
         $miercolesPorMes = [];
         $periodoDias = CarbonPeriod::create($inicio, $fin);
@@ -208,17 +259,17 @@ class AttendanceHierarchyService
                 $fechaStr = $fecha->format('Y-m-d');
                 $mesKey = $fecha->format('Y-m');
 
-                // Verificar si este miércoles cae en un receso
                 $esReceso = $recesos->contains(function ($r) use ($fechaStr) {
-                    return $fechaStr >= $r->fecha_inicio_periodo_receso
-                        && $fechaStr <= $r->fecha_fin_periodo_receso;
+                    $inicioR = Carbon::parse($r->fecha_inicio_periodo_receso)->toDateString();
+                    $finR = Carbon::parse($r->fecha_fin_periodo_receso)->toDateString();
+                    return $fechaStr >= $inicioR && $fechaStr <= $finR;
                 });
 
                 if (!isset($miercolesPorMes[$mesKey])) {
                     $miercolesPorMes[$mesKey] = [
-                        'nombre' => mb_strtoupper($fecha->translatedFormat('F Y')),
-                        'fechas' => [],
-                        'total_clases' => 0
+                        'nombre'       => mb_strtoupper($fecha->copy()->locale('es')->translatedFormat('F Y')),
+                        'fechas'       => [],
+                        'total_clases' => 0,
                     ];
                 }
 

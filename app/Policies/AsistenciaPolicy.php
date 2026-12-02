@@ -36,13 +36,7 @@ class AsistenciaPolicy
     {
         $idProfesor = $user->profesor?->id_profesor;
 
-        if (!$asistencia->sesion->profesorPerteneceASeccion($idProfesor)) {
-            return false;
-        }
-
-        // SE ELIMINÓ LA VALIDACIÓN DE LA VENTANA DE TIEMPO AQUÍ
-
-        return true;
+        return $asistencia->sesion->profesorPerteneceASeccion($idProfesor);
     }
 
     public function delete(User $user, Asistencia $asistencia): bool

@@ -149,7 +149,7 @@
                                     <option value="">Seleccione primero un estado...</option>
                                 </select>
                             </div>
-                            <button class="btn btn-outline-primary text-nowrap shadow-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseNuevaCiudad" aria-expanded="false" aria-controls="collapseNuevaCiudad" id="btnToggleCiudad" disabled>
+                            <button class="btn btn-primary text-nowrap shadow-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseNuevaCiudad" aria-expanded="false" aria-controls="collapseNuevaCiudad" id="btnToggleCiudad" disabled>
                                 <i class="bi bi-plus-lg"></i> Nueva
                             </button>
                         </div>

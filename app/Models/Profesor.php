@@ -40,6 +40,7 @@ class Profesor extends Model
     public function secciones(): BelongsToMany
     {
         return $this->belongsToMany(Seccion::class, 'profesor_seccion', 'id_profesor', 'id_seccion')
+                    ->withPivot('alcance_pnf')
                     ->withTimestamps();
     }
 

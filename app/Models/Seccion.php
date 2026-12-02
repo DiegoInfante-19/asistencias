@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -11,8 +12,10 @@ class Seccion extends Model
 {
     protected $table = 'secciones';
     protected $primaryKey = 'id_seccion';
-    
-    // 1. ELIMINAMOS 'id_pnf' del fillable
+
+    public const ALCANCE_TODOS_PNF = 1;
+    public const ALCANCE_SOLO_PNF_ASIGNADO = 2;
+
     protected $fillable = [
         'id_periodo', 
         'nombre_seccion', 
@@ -24,7 +27,6 @@ class Seccion extends Model
         return $this->belongsTo(PeriodoAcademico::class, 'id_periodo', 'id_periodo');
     }
 
-    // 2. NUEVA RELACIÓN MUCHOS A MUCHOS
     public function pnfs(): BelongsToMany
     {
         return $this->belongsToMany(Pnf::class, 'pnf_seccion', 'id_seccion', 'id_pnf')
@@ -34,6 +36,7 @@ class Seccion extends Model
     public function profesores(): BelongsToMany
     {
         return $this->belongsToMany(Profesor::class, 'profesor_seccion', 'id_seccion', 'id_profesor')
+                    ->withPivot('alcance_pnf')
                     ->withTimestamps();
     }
 
@@ -54,6 +57,32 @@ class Seccion extends Model
      * =====================================================================
      */
 
+    /**
+     * Resuelve los IDs de PNF que un profesor tiene permitido atender en esta sección.
+     * - 1 (ALCANCE_TODOS_PNF): Todos los PNF vinculados a la sección.
+     * - 2 (ALCANCE_SOLO_PNF_ASIGNADO): Únicamente el PNF asignado al profesor (si pertenece a la sección).
+     */
+    public function pnfIdsPermitidosParaProfesor(?Profesor $profesor): array
+    {
+        $todosPnfs = $this->pnfs->pluck('id_pnf')->map(fn($id) => (int) $id)->toArray();
+
+        if (!$profesor || count($todosPnfs) <= 1) {
+            return $todosPnfs;
+        }
+
+        $docenteEnSeccion = $this->profesores->firstWhere('id_profesor', $profesor->id_profesor);
+        $alcance = (int) ($docenteEnSeccion?->pivot?->alcance_pnf ?? self::ALCANCE_TODOS_PNF);
+
+        if ($alcance === self::ALCANCE_SOLO_PNF_ASIGNADO) {
+            if (!$profesor->id_pnf) {
+                return [];
+            }
+            return array_values(array_intersect($todosPnfs, [(int) $profesor->id_pnf]));
+        }
+
+        return $todosPnfs;
+    }
+
     public function estaActiva(): bool
     {
         return in_array(strtolower($this->estatus_seccion), ['activo', 'activa'], true);
@@ -72,7 +101,6 @@ class Seccion extends Model
             });
     }
 
-    // 3. SCOPE ACTUALIZADO PARA BUSCAR EN LA TABLA PIVOTE
     public function scopePorPnf(Builder $query, $idPnf): Builder
     {
         return $query->whereHas('pnfs', function (Builder $q) use ($idPnf) {
@@ -80,7 +108,6 @@ class Seccion extends Model
         });
     }
 
-    // 4. NUEVO HELPER: Verifica si la sección admite a un PNF
     public function admitePnf(int $idPnf): bool
     {
         return $this->pnfs()->where('pnfs.id_pnf', $idPnf)->exists();
@@ -107,7 +134,6 @@ class Seccion extends Model
         });
     }
 
-    // 5. ACCESOR ACTUALIZADO: Une los nombres de múltiples PNFs con coma
     public function getNombreCompletoSelectAttribute(): string
     {
         $pnfsNombres = $this->pnfs->pluck('nombre_pnf')->implode(', ');

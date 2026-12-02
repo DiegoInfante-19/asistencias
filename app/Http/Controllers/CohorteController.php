@@ -3,12 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cohorte;
-use App\Models\PeriodoAcademico;
 use App\DataTables\CohortesDataTable;
 use App\Http\Requests\StoreCohorteRequest;
 use App\Http\Requests\UpdateCohorteRequest;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 
 class CohorteController extends Controller
 {
@@ -18,33 +16,36 @@ class CohorteController extends Controller
             return $dataTable->ajax();
         }
 
-        return $dataTable->render('cohortes.index');
+        return redirect()->route('estructura.index');
     }
 
     public function store(StoreCohorteRequest $request)
     {
         try {
-            DB::transaction(function () use ($request) {
-                // 1. Crear la Cohorte
-                $cohorte = Cohorte::create([
-                    'numero_cohorte'      => $request->numero_cohorte,
-                    'descripcion_cohorte' => $request->descripcion_cohorte,
-                    'estatus_cohorte'     => $request->estatus_cohorte,
-                ]);
+            $cohorte = Cohorte::create([
+                'id_periodo_inicio'   => $request->id_periodo_inicio,
+                'numero_cohorte'      => $request->numero_cohorte,
+                'descripcion_cohorte' => $request->descripcion_cohorte,
+            ]);
 
-                // 2. Crear automáticamente su Período Académico asociado (Relación 1 a 1)
-                PeriodoAcademico::create([
-                    'id_cohortes'     => $cohorte->id_cohortes,
-                    'fecha_inicio'    => $request->fecha_inicio,
-                    'fecha_fin'       => $request->fecha_fin,
-                    'estatus_periodo' => $request->estatus_cohorte === 'Activo' ? 'Activo' : 'Finalizado',
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Cohorte registrada correctamente.',
+                    'data'    => $cohorte,
                 ]);
-            });
+            }
 
             return redirect()->route('estructura.index')
-                ->with('success', 'Cohorte y período académico registrados correctamente.');
-
+                ->with('success', 'Cohorte registrada correctamente.');
         } catch (\Exception $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ocurrió un error al registrar la cohorte: ' . $e->getMessage(),
+                ], 422);
+            }
+
             return redirect()->back()
                 ->withInput()
                 ->with('error', 'Ocurrió un error al registrar la cohorte: ' . $e->getMessage());
@@ -54,32 +55,31 @@ class CohorteController extends Controller
     public function update(UpdateCohorteRequest $request, $id)
     {
         try {
-            DB::transaction(function () use ($request, $id) {
-                $cohorte = Cohorte::findOrFail($id);
-                
-                // 1. Actualizamos la Cohorte
-                $cohorte->update([
-                    'numero_cohorte'      => $request->numero_cohorte,
-                    'descripcion_cohorte' => $request->descripcion_cohorte,
-                    'estatus_cohorte'     => $request->estatus_cohorte,
-                ]);
+            $cohorte = Cohorte::findOrFail($id);
 
-                // 2. Sincronizamos las fechas del Período Académico asociado
-                $periodo = $cohorte->periodosAcademicos()->first();
-                if ($periodo) {
-                    $periodo->update([
-                        'fecha_inicio' => $request->fecha_inicio,
-                        'fecha_fin'    => $request->fecha_fin,
-                        // El estatus_periodo se actualiza automáticamente 
-                        // gracias al evento "updated" en el modelo Cohorte.
-                    ]);
-                }
-            });
+            $cohorte->update([
+                'id_periodo_inicio'   => $request->id_periodo_inicio,
+                'numero_cohorte'      => $request->numero_cohorte,
+                'descripcion_cohorte' => $request->descripcion_cohorte,
+            ]);
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Cohorte actualizada correctamente.',
+                ]);
+            }
 
             return redirect()->route('estructura.index')
-                ->with('success', 'Cohorte y período académico actualizados correctamente.');
-
+                ->with('success', 'Cohorte actualizada correctamente.');
         } catch (\Exception $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ocurrió un error al actualizar la cohorte: ' . $e->getMessage(),
+                ], 422);
+            }
+
             return redirect()->back()
                 ->withInput()
                 ->with('error', 'Ocurrió un error al actualizar la cohorte: ' . $e->getMessage());
@@ -90,13 +90,19 @@ class CohorteController extends Controller
     {
         try {
             $cohorte = Cohorte::findOrFail($id);
+
+            if ($cohorte->personas()->exists()) {
+                return redirect()->route('estructura.index')
+                    ->with('error', 'No se puede eliminar esta cohorte porque tiene estudiantes registrados.');
+            }
+
             $cohorte->delete();
 
             return redirect()->route('estructura.index')
                 ->with('success', 'Sello de cohorte eliminado correctamente.');
         } catch (QueryException $e) {
             return redirect()->route('estructura.index')
-                ->with('error', 'No se puede eliminar este sello de cohorte porque tiene períodos académicos vinculados.');
+                ->with('error', 'No se puede eliminar este sello de cohorte porque tiene registros vinculados.');
         }
     }
 }

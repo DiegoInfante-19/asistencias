@@ -36,10 +36,6 @@
 </style>
 @endsection
 
-@section('header')
-<x-page-header title="Dashboard Principal" :breadcrumbs="false" />
-@endsection
-
 @section('content')
 <div class="app-content">
     <div class="container-fluid pt-3 px-2 px-md-3">
@@ -63,7 +59,7 @@
                 </p>
             </div>
             <div>
-                <span class="badge bg-primary px-3 py-2 fs-6 shadow-sm">
+                <span class="badge bg-primary-subtle text-primary-emphasis border border-primary text-uppercase fw-bold px-3 py-2 shadow-sm" style="font-size: 0.75rem; letter-spacing: 0.4px;">
                     <i class="bi bi-flag-fill me-1"></i> Período Activo: {{ $periodoActual->nombre_periodo ?? 'No definido' }}
                 </span>
             </div>

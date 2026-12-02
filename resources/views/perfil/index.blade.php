@@ -8,10 +8,9 @@
         <div class="col-md-4 col-lg-3">
             <div class="card border-0 shadow-sm h-100 bg-white">
                 <div class="card-body text-center p-4">
-                    <!-- Avatar generado con iniciales -->
-                    
+                    <!-- Avatar generado con iniciales UTF-8 -->
                     <div class="rounded-circle bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center mb-3 shadow-sm" style="width: 100px; height: 100px; font-size: 2.5rem; font-weight: 500;">
-                        {{ substr($user->name_users, 0, 1) }}{{ substr($user->last_name_users, 0, 1) }}
+                        {{ mb_substr($user->name_users, 0, 1, 'UTF-8') }}{{ mb_substr($user->last_name_users, 0, 1, 'UTF-8') }}
                     </div>
 
                     <h5 class="text-dark mb-1" style="font-weight: 600;">{{ $user->name_users }} {{ $user->last_name_users }}</h5>
@@ -20,7 +19,7 @@
                     </p>
 
                     <div class="mb-4">
-                        <span class="badge bg-primary px-3 py-2 shadow-sm fs-6">
+                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary text-uppercase fw-bold px-3 py-2 shadow-sm" style="font-size: 0.75rem; letter-spacing: 0.4px;">
                             {{ $user->rol->nombre_rol ?? 'Usuario' }}
                         </span>
                     </div>
@@ -36,7 +35,7 @@
                             <span class="fw-semibold text-dark" style="font-weight: 500;">{{ $user->email_users }}</span>
                         </li>
                         <li class="list-group-item px-0 bg-transparent border-0">
-                            <span class="text-muted d-blocke" style="font-size: 0.75rem;">Teléfono</span>
+                            <span class="text-muted d-block" style="font-size: 0.75rem;">Teléfono</span>
                             <span class="fw-semibold text-dark" style="font-weight: 500;">{{ $user->phone_users ?? 'No registrado' }}</span>
                         </li>
                     </ul>
@@ -52,8 +51,7 @@
                         Actualizar Datos Personales
                     </h5>
                     
-                    <!-- Botón anclado a la derecha con ms-auto -->
-                    <button type="button" class="btn btn-outline-primary btn-sm fw-bold ms-auto" data-bs-toggle="modal" data-bs-target="#securityModal">
+                    <button type="button" class="btn btn-primary btn-sm fw-bold ms-auto" data-bs-toggle="modal" data-bs-target="#securityModal">
                         <i class="bi bi-shield-lock-fill me-1"></i> Seguridad de la Cuenta
                     </button>
                 </div>
@@ -66,37 +64,37 @@
                         <div class="row g-4">
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small text-muted">Nombre de Usuario <span class="text-danger">*</span></label>
-                                <input type="text" name="username" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ $user->username }}" required autocomplete="off">
+                                <input type="text" name="username" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ old('username', $user->username) }}" required autocomplete="off">
                                 <div class="dynamic-feedback fw-bold small text-danger" style="display:none;"></div>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small text-muted">Correo Electrónico <span class="text-danger">*</span></label>
-                                <input type="email" name="email_users" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ $user->email_users }}" required autocomplete="off">
+                                <input type="email" name="email_users" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ old('email_users', $user->email_users) }}" required autocomplete="off">
                                 <div class="dynamic-feedback fw-bold small text-danger" style="display:none;"></div>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small text-muted">Nombres <span class="text-danger">*</span></label>
-                                <input type="text" name="name_users" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ $user->name_users }}" required autocomplete="off">
+                                <input type="text" name="name_users" class="form-control bg-light border-secondary-subtle shadow-sm text-uppercase" value="{{ old('name_users', $user->name_users) }}" oninput="this.value = this.value.toUpperCase()" required autocomplete="off">
                                 <div class="dynamic-feedback fw-bold small text-danger" style="display:none;"></div>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small text-muted">Apellidos <span class="text-danger">*</span></label>
-                                <input type="text" name="last_name_users" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ $user->last_name_users }}" required autocomplete="off">
+                                <input type="text" name="last_name_users" class="form-control bg-light border-secondary-subtle shadow-sm text-uppercase" value="{{ old('last_name_users', $user->last_name_users) }}" oninput="this.value = this.value.toUpperCase()" required autocomplete="off">
                                 <div class="dynamic-feedback fw-bold small text-danger" style="display:none;"></div>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small text-muted">Cédula de Identidad <span class="text-danger">*</span></label>
-                                <input type="text" name="cedula_users" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ $user->cedula_users }}" required autocomplete="off">
+                                <input type="text" name="cedula_users" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ old('cedula_users', $user->cedula_users) }}" required autocomplete="off">
                                 <div class="dynamic-feedback fw-bold small text-danger" style="display:none;"></div>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label fw-bold small text-muted">Número Telefónico</label>
-                                <input type="text" name="phone_users" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ $user->phone_users }}" autocomplete="off" placeholder="Opcional">
+                                <input type="text" name="phone_users" class="form-control bg-light border-secondary-subtle shadow-sm" value="{{ old('phone_users', $user->phone_users) }}" autocomplete="off" placeholder="Opcional">
                                 <div class="dynamic-feedback fw-bold small text-danger" style="display:none;"></div>
                             </div>
                         </div>

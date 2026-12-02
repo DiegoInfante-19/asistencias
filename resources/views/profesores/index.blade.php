@@ -35,12 +35,11 @@
                     <select id="filtro_seccion" class="form-select select2-buscador">
                         <option value="" selected>Todas las Secciones...</option>
                         @if(isset($secciones))
-                        <!-- CORREGIDO: Se usa with('pnfs') en plural y se aprovecha el accessor nombre_completo_select -->
-                        @foreach(\App\Models\Seccion::with(['pnfs', 'periodoAcademico.cohorte'])->activasParaAsignacion()->orderBy('nombre_seccion')->get() as $seccion)
-                        <option value="{{ $seccion->id_seccion }}">
-                            {{ $seccion->nombre_completo_select }}
-                        </option>
-                        @endforeach
+                            @foreach(\App\Models\Seccion::activasParaAsignacion()->orderBy('nombre_seccion')->get() as $seccion)
+                                <option value="{{ $seccion->id_seccion }}">
+                                    {{ $seccion->nombre_seccion }}
+                                </option>
+                            @endforeach
                         @endif
                     </select>
                 </div>
@@ -103,8 +102,9 @@
                     <label for="filtro_nivel" class="form-label fw-bold small text-muted text-uppercase">Nivel Asignado</label>
                     <select id="filtro_nivel" class="form-select select2-buscador">
                         <option value="" selected>Todos los Niveles...</option>
-                        <option value="TSU">TSU</option>
-                        <option value="Ingeniería">Ingeniería</option>
+                        @foreach(\App\Enums\NivelAcademico::cases() as $nivel)
+                            <option value="{{ $nivel->value }}">{{ $nivel->value }}</option>
+                        @endforeach
                     </select>
                 </div>
 
@@ -127,14 +127,14 @@
                 Personal y Profesores Registrados
             </h5>
             <button type="button" class="btn btn-primary shadow-sm ms-auto" data-bs-toggle="modal" data-bs-target="#createUserModal">
-                <i class="bi bi-person-plus-fill me-1" style="font-weight: 500;"></i> Añadir Profesor
+                <i class="bi bi-person-plus-fill me-1" style="font-weight: 500;"></i> {{ auth()->user()->isAdmin() ? 'Añadir Usuario' : 'Añadir Profesor' }}
             </button>
         </div>
 
         <!-- Cuerpo con fondo blanco -->
         <div class="card-body bg-white">
             <div class="table-responsive">
-                {!! $dataTable->table(['class' => 'table table-striped table-hover align-middle w-100', 'style' => 'width:100%;']) !!}
+                {!! $dataTable->table(['class' => 'table table-striped table-hover align-middle w-100 border', 'style' => 'width:100%;']) !!}
             </div>
         </div>
 
@@ -238,8 +238,8 @@
             modal.find('#modal-phone').text(button.data('phone'));
             var status = button.data('status');
             var statusBadge = (status.toLowerCase() === 'activo') ?
-                '<span class="badge bg-success px-3 py-2 shadow-sm" style="font-weight: 500; font-size: 0.9rem;">Activo</span>' :
-                '<span class="badge bg-danger px-3 py-2 shadow-sm" style="font-weight: 500; font-size: 0.9rem;">' + status + '</span>';
+                '<span class="badge bg-success-subtle text-success-emphasis border border-success text-uppercase fw-bold px-3 py-2 shadow-sm" style="font-size: 0.72rem; letter-spacing: 0.4px;">Activo</span>' :
+                '<span class="badge bg-danger-subtle text-danger-emphasis border border-danger text-uppercase fw-bold px-3 py-2 shadow-sm" style="font-size: 0.72rem; letter-spacing: 0.4px;">' + status + '</span>';
             modal.find('#modal-status').html(statusBadge);
         });
 
@@ -267,7 +267,6 @@
             var button = $(event.relatedTarget);
             var modal = $(this);
             
-            // Si el modal se abre desde un botón de la tabla
             if (button.length && button.data('url')) {
                 var actionUrl = button.data('url');
                 var userInfo = button.data('username') + ' (' + button.data('name') + ' ' + button.data('lastname') + ')';
@@ -276,11 +275,9 @@
                 modal.find('#change_pwd_url').val(actionUrl);
                 modal.find('#display-username').text(userInfo);
                 
-                // Guardar en sessionStorage para persistencia en caso de error de validación
                 sessionStorage.setItem('last_change_pwd_url', actionUrl);
                 sessionStorage.setItem('last_display_username', userInfo);
             } else {
-                // Si se abrió por re-intentar tras un error, restaurar desde sessionStorage
                 var savedUrl = sessionStorage.getItem('last_change_pwd_url');
                 var savedUser = sessionStorage.getItem('last_display_username');
                 if (savedUrl) {

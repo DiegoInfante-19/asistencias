@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class VincularTituloPnfRequest extends FormRequest
 {
@@ -26,17 +27,24 @@ class VincularTituloPnfRequest extends FormRequest
                 'max:150',
                 'regex:/^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s.,\-]+$/'
             ],
+            // Validamos estrictamente el tramo académico
+            'nivel_tramo' => [
+                'required',
+                Rule::in(['TSU', 'Ingeniería'])
+            ],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'id_titulo.required' => 'Debe seleccionar un título base del catálogo.',
-            'id_titulo.exists'   => 'El título seleccionado no es válido.',
+            'id_titulo.required'         => 'Debe seleccionar un título base del catálogo.',
+            'id_titulo.exists'           => 'El título seleccionado no es válido.',
             'nombre_titulo_pnf.required' => 'El nombre específico del título es obligatorio.',
             'nombre_titulo_pnf.max'      => 'El nombre no debe exceder los 150 caracteres.',
             'nombre_titulo_pnf.regex'    => 'El formato del nombre contiene caracteres no permitidos.',
+            'nivel_tramo.required'       => 'Debe seleccionar el tramo académico del título.',
+            'nivel_tramo.in'             => 'El tramo académico seleccionado debe ser TSU o Ingeniería.',
         ];
     }
 }

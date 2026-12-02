@@ -60,7 +60,6 @@ class PersonaController extends Controller
 
     public function show($id)
     {
-        // EXPANDIDO: Eager Loading profundo adaptado a la relación Multi-PNF (pnfs)
         $persona = Persona::with([
             'lugarNacimiento.ciudad.estado', 
             'cohorte', 
@@ -75,7 +74,7 @@ class PersonaController extends Controller
             'formacionAcademica.titulo',
             'formacionAcademica.tituloPnf',
             'inscripcionesSecciones.seccion.periodoAcademico', 
-            'inscripcionesSecciones.seccion.pnfs' // CORREGIDO: Se cambia 'pnf' por 'pnfs'                               
+            'inscripcionesSecciones.seccion.pnfs'
         ])->findOrFail($id);
 
         $pnfs               = \App\Models\Pnf::all();
@@ -86,8 +85,7 @@ class PersonaController extends Controller
         $empresas           = \App\Models\Empresa::all();
         $cargos             = \App\Models\Cargo::all();
 
-        // CORREGIDO: Ajuste de Eager Loading y mapeo para soportar múltiples PNFs en Secciones
-        $seccionesData = \App\Models\Seccion::with(['pnfs', 'periodoAcademico.cohorte'])
+        $seccionesData = \App\Models\Seccion::with(['pnfs', 'periodoAcademico.cohortesIniciadas'])
             ->activasParaAsignacion()
             ->get()
             ->map(function ($seccion) {

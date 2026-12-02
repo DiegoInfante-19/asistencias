@@ -1,5 +1,9 @@
 @extends('layouts.admin')
 
+@section('header')
+<x-page-header title="Gestión de Clases" />
+@endsection
+
 @section('styles')
 <style>
     /* =========================================
@@ -27,31 +31,12 @@
     }
 
     /* =========================================
-        ESTILO CUSTOM PARA BADGE SECCIÓN (SOFT BORDER)
-       ========================================= */
-    .badge-seccion-custom {
-        background-color: #e7f1ff !important; 
-        color: #0d6efd !important;             
-        border: 1px solid #0d6efd !important;  
-        font-weight: 600 !important;
-        font-size: 0.85rem !important;
-        padding: 0.4em 0.75em !important;
-        border-radius: 0.375rem !important;
-    }
-
-    /* =========================================
         DISEÑO MÓVIL (TELÉFONOS)
        ========================================= */
     @media (max-width: 767.98px) {
         .content {
-            margin: 5px !important;
+            margin: 10px !important;
             padding: 0 !important;
-        }
-
-        .card {
-            border-radius: 0.5rem !important;
-            box-shadow: none !important;
-            border: 1px solid #dee2e6 !important;
         }
 
         .card-seccion-movil {
@@ -70,13 +55,16 @@
         color: #495057 !important;
         font-weight: 500;
     }
+
     .dt-buttons .btn.buttons-colvis:hover {
         background-color: #f8f9fa !important;
     }
+
     .dt-button-collection {
         padding: 0.5rem !important;
         border-radius: 0.5rem !important;
     }
+
     .dt-button-collection .dt-button {
         display: block;
         width: 100%;
@@ -87,9 +75,11 @@
         margin-bottom: 2px;
         border-radius: 0.25rem;
     }
+
     .dt-button-collection .dt-button:hover {
         background-color: #e9ecef !important;
     }
+
     .dt-button-collection .dt-button.active {
         background-color: #e0f0ff !important;
         color: #0d6efd !important;
@@ -102,18 +92,25 @@
 <div class="content pt-4" style="margin: 20px;">
 
     <!-- PANEL DE FILTROS AVANZADOS -->
-    <div class="card shadow-sm mb-4 border-0">
-        <div class="card-header bg-white py-3 border-bottom">
-            <h4 class="card-title text-dark mb-0 fs-5 fw-bold">
-                <i class="bi bi-funnel-fill text-primary me-2"></i>Filtros de Búsqueda
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <h4 class="card-title text-dark mb-0 d-flex align-items-center fs-5" style="font-weight: 500;">
+                <i class="bi bi-funnel-fill me-2 text-primary"></i>
+                <span>Filtros de Búsqueda</span>
             </h4>
+
+            <button type="button" id="btn-limpiar-filtros" class="btn btn-success btn-sm fw-bold shadow-sm ms-auto">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Limpiar Filtros
+            </button>
         </div>
-        
+
         <div class="card-body bg-white py-4">
             <div class="row g-3">
                 <!-- Filtro por PNF -->
                 <div class="{{ (auth()->user()->isAdmin() || auth()->user()->isCoordinador()) ? 'col-md-6' : 'col-12' }}">
-                    <label for="filtro_pnf" class="form-label fw-bold small text-muted text-uppercase">Programa (PNF)</label>
+                    <label for="filtro_pnf" class="form-label fw-bold small text-muted">
+                        <i class="bi bi-mortarboard-fill me-1"></i> Programa (PNF)
+                    </label>
                     <select id="filtro_pnf" class="form-select select2-buscador">
                         <option value="">Todos los PNF...</option>
                         @foreach($pnfs as $pnf)
@@ -127,7 +124,9 @@
                 <!-- Filtro por Profesor (Solo visible para Administradores o Coordinadores) -->
                 @if(auth()->user()->isAdmin() || auth()->user()->isCoordinador())
                 <div class="col-md-6">
-                    <label for="filtro_profesor" class="form-label fw-bold small text-muted text-uppercase">Docente Asignado</label>
+                    <label for="filtro_profesor" class="form-label fw-bold small text-muted">
+                        <i class="bi bi-person-badge-fill me-1"></i> Docente Asignado
+                    </label>
                     <select id="filtro_profesor" class="form-select select2-buscador">
                         <option value="">Cualquier docente...</option>
                         @foreach($profesores as $profesor)
@@ -144,26 +143,102 @@
             </div>
         </div>
 
-        <div class="card-footer bg-white py-3 d-flex justify-content-end border-top">
-            <button type="button" id="btn-limpiar-filtros" class="btn btn-success fw-bold shadow-sm">
-                <i class="bi bi-arrow-counterclockwise me-1"></i> Limpiar Filtros
-            </button>
+        <div class="card-footer bg-light py-2 text-muted small d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-sliders me-1"></i> Filtre las secciones activas por programa de formación o docente.</span>
         </div>
     </div>
 
+   @php
+        $user = auth()->user();
+        $esDirectivo = $user->isAdmin() || $user->isCoordinador();
+        $profesor = !$esDirectivo ? $user->profesor : null;
+
+        $filtroAsistenciaMovil = function ($qAsistencia) use ($profesor) {
+            if (!$profesor) {
+                return;
+            }
+
+            $nivel = $profesor->nivel_asignado instanceof \App\Enums\NivelAcademico
+                ? $profesor->nivel_asignado
+                : ($profesor->nivel_asignado ? \App\Enums\NivelAcademico::tryFrom($profesor->nivel_asignado) : null);
+
+            if (!$nivel) {
+                $qAsistencia->whereRaw('1 = 0');
+                return;
+            }
+
+            $tramos = $nivel->tramosPermitidos();
+            $idProfesor = (int) $profesor->id_profesor;
+            $idPnfProfesor = (int) ($profesor->id_pnf ?? 0);
+            $alcanceSoloPnf = \App\Models\Seccion::ALCANCE_SOLO_PNF_ASIGNADO;
+
+            $qAsistencia->whereHas('inscripcionSeccion', function ($qInsc) use ($nivel, $tramos, $idProfesor, $idPnfProfesor, $alcanceSoloPnf) {
+                $qInsc->whereColumn('inscripciones_secciones.id_seccion', 'sesiones.id_seccion')
+                    ->whereHas('persona.titulacionPersonas', function ($qTit) use ($nivel, $tramos, $idProfesor, $idPnfProfesor, $alcanceSoloPnf) {
+                        $qTit->whereIn('titulacion_personas.id_pnf', function ($sub) use ($idProfesor, $idPnfProfesor, $alcanceSoloPnf) {
+                            $sub->select('pnf_seccion.id_pnf')
+                                ->from('pnf_seccion')
+                                ->leftJoin('profesor_seccion', function ($join) use ($idProfesor) {
+                                    $join->on('pnf_seccion.id_seccion', '=', 'profesor_seccion.id_seccion')
+                                         ->where('profesor_seccion.id_profesor', '=', $idProfesor);
+                                })
+                                ->whereColumn('pnf_seccion.id_seccion', 'sesiones.id_seccion')
+                                ->where(function ($w) use ($idPnfProfesor, $alcanceSoloPnf) {
+                                    $w->whereNull('profesor_seccion.alcance_pnf')
+                                      ->orWhere('profesor_seccion.alcance_pnf', '!=', $alcanceSoloPnf)
+                                      ->orWhere('pnf_seccion.id_pnf', '=', $idPnfProfesor);
+                                });
+                        });
+
+                        if ($nivel !== \App\Enums\NivelAcademico::MIXTO) {
+                            $qTit->whereHas('tituloPnf', function ($qTp) use ($tramos) {
+                                $qTp->whereIn('titulos_pnf.nivel_tramo', $tramos);
+                            });
+                        }
+                    });
+            });
+        };
+
+        $queryMovil = App\Models\Seccion::query()
+            ->activasParaAsignacion()
+            ->with(['pnfs', 'profesores.user'])
+            ->withCount([
+                'sesiones as clases_totales',
+                'sesiones as clases_vistas' => fn($q) => $q->whereHas('asistencias', $filtroAsistenciaMovil),
+                'sesiones as clases_programadas' => fn($q) => $q->whereDoesntHave('asistencias', $filtroAsistenciaMovil),
+            ]);
+
+        if (!$esDirectivo) {
+            if ($profesor) {
+                $queryMovil->porProfesor($profesor->id_profesor);
+            } else {
+                $queryMovil->whereRaw('1 = 0');
+            }
+        } elseif (request()->filled('id_profesor')) {
+            $queryMovil->porProfesor(request('id_profesor'));
+        }
+
+        if (request()->filled('id_pnf')) {
+            $queryMovil->porPnf(request('id_pnf'));
+        }
+
+        $seccionesMovil = $queryMovil->get();
+    @endphp
+
     <!-- TARJETA PRINCIPAL -->
-    <div class="card shadow-sm border-0">
-        <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between">
-            <h5 class="card-title text-dark mb-0 fs-5 fw-bold">
-                <i class="bi bi-easel2-fill text-primary me-2"></i>Directorio de Secciones
-            </h5>
-            <span class="badge bg-light text-primary border fs-6 d-md-none">
-                {{ isset($seccionesMovil) ? $seccionesMovil->count() : 0 }} Registros
+    <div class="card shadow-sm">
+        <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between border-bottom gap-2">
+            <h4 class="card-title text-dark mb-0 d-flex align-items-center fs-5" style="font-weight: 500;">
+                <i class="bi bi-easel2-fill me-2 text-primary"></i>
+                <span>Directorio de Secciones</span>
+            </h4>
+            <span class="badge bg-primary-subtle text-primary-emphasis border border-primary text-uppercase fw-bold px-2 py-1 d-md-none flex-shrink-0" style="font-size: 0.7rem; letter-spacing: 0.4px;">
+                {{ $seccionesMovil->count() }} {{ $seccionesMovil->count() === 1 ? 'Sección' : 'Secciones' }}
             </span>
         </div>
 
-        <div class="card-body bg-white py-4">
-            
+        <div class="card-body bg-white p-3 p-md-4">
+
             <!-- MODO COMPUTADORA (TABLA DATATABLES) -->
             <div class="table-responsive d-none d-md-block">
                 {!! $dataTable->table(['class' => 'table table-striped table-hover align-middle w-100', 'style' => 'width:100%;']) !!}
@@ -171,92 +246,73 @@
 
             <!-- MODO TELÉFONO (TARJETAS TÁCTILES RESPONSIVE) -->
             <div class="d-block d-md-none">
-                @php
-                    $user = auth()->user();
-                    // CORRECCIÓN AQUÍ: Se cambió 'pnf' a 'pnfs' en el with()
-                    $queryMovil = App\Models\Seccion::query()->activasParaAsignacion()->with(['pnfs', 'periodoAcademico.cohorte', 'profesores.user']);
-                    
-                    if (!$user->isAdmin() && !$user->isCoordinador()) {
-                        if ($user->profesor) {
-                            $queryMovil->porProfesor($user->profesor->id_profesor);
-                        } else {
-                            $queryMovil->whereRaw('1 = 0');
-                        }
-                    } else {
-                        if (request()->filled('id_profesor')) {
-                            $queryMovil->porProfesor(request('id_profesor'));
-                        }
-                    }
-
-                    if (request()->filled('id_pnf')) {
-                        $queryMovil->porPnf(request('id_pnf'));
-                    }
-
-                    $seccionesMovil = $queryMovil->get();
-                @endphp
-
                 @forelse($seccionesMovil as $seccion)
-                <div class="card card-seccion-movil mb-3 border shadow-sm p-3">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <div>
-                            <!-- Badge con estilo de borde completo y fondo claro diferenciado -->
-                            <span class="badge badge-seccion-custom mb-1">Sección: {{ $seccion->nombre_seccion }}</span>
-                            <div class="text-muted small fw-medium mt-1">
-                                <i class="bi bi-mortarboard text-secondary me-1"></i>
-                                <!-- CORRECCIÓN AQUÍ: Renderizado del array de PNFs -->
-                                @if($seccion->pnfs->isEmpty())
-                                    <span class="fst-italic">Sin PNF</span>
-                                @else
-                                    {{ $seccion->pnfs->pluck('nombre_pnf')->implode(' / ') }}
-                                @endif
-                            </div>
-                        </div>
-                        <!-- Cohorte limpio sin texto adicional -->
-                        <span class="badge bg-light text-dark border shadow-sm">
-                            {{ $seccion->periodoAcademico->cohorte->numero_cohorte ?? 'S/C' }}
+                <div class="card card-seccion-movil mb-3 shadow-sm p-3">
+                    <!-- Fila superior: Estado -->
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success text-uppercase fw-bold px-2 py-1" style="font-size: 0.7rem; letter-spacing: 0.4px;">
+                            <i class="bi bi-check-circle-fill me-1"></i> Sección Activa
                         </span>
                     </div>
 
-                    <!-- Profesores asignados en móvil -->
-                    <div class="bg-light rounded p-2 mb-3 small text-secondary">
-                        <strong><i class="bi bi-person-badge me-1"></i>Docente(s):</strong>
-                        <div class="mt-1">
+                    <!-- Nombre de la sección como título protagonista -->
+                    <h6 class="fw-bold text-dark mb-2 lh-sm" style="font-size: 1.05rem;">
+                        {{ $seccion->nombre_seccion }}
+                    </h6>
+
+                    <!-- Etiquetas individuales de PNFs -->
+                    <div class="d-flex flex-wrap gap-1 mb-3">
+                        @forelse($seccion->pnfs as $pnf)
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle fw-medium text-wrap text-start" style="font-size: 0.75rem;">
+                                PNF: {{ $pnf->nombre_pnf }}
+                            </span>
+                        @empty
+                            <span class="text-muted small fst-italic">Sin PNF asignado</span>
+                        @endforelse
+                    </div>
+
+                    <!-- Bloque de Docentes -->
+                    <div class="bg-light rounded border border-secondary-subtle p-2 mb-3">
+                        <div class="text-muted fw-bold text-uppercase mb-1" style="font-size: 0.68rem; letter-spacing: 0.3px;">
+                            <i class="bi bi-person-badge text-primary me-1"></i> Docente(s) Asignado(s)
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
                             @forelse($seccion->profesores as $prof)
-                                <span class="badge bg-white text-dark border me-1 mb-1 shadow-sm">
+                                <span class="badge bg-white text-dark border fw-medium" style="font-size: 0.78rem;">
                                     {{ trim(($prof->user->name_users ?? '') . ' ' . ($prof->user->last_name_users ?? '')) }}
                                 </span>
                             @empty
-                                <span class="fst-italic text-muted">Sin asignar</span>
+                                <span class="fst-italic text-muted small">Sin docente asignado</span>
                             @endforelse
                         </div>
                     </div>
 
-                    <!-- Métricas de Clases en Móvil -->
+                    <!-- Métricas de Clases -->
                     <div class="row text-center g-2 mb-3">
                         <div class="col-4">
-                            <div class="border rounded p-1 bg-white shadow-sm">
-                                <span class="d-block text-muted" style="font-size: 0.7rem;">Vistas</span>
-                                <span class="fw-bold text-success fs-6">{{ $seccion->sesiones()->has('asistencias')->count() }}</span>
+                            <div class="rounded p-2 bg-success-subtle border border-success-subtle">
+                                <span class="d-block text-success-emphasis fw-semibold" style="font-size: 0.68rem;">Vistas</span>
+                                <span class="fw-bold text-success fs-5 lh-1">{{ $seccion->clases_vistas }}</span>
                             </div>
                         </div>
                         <div class="col-4">
-                            <div class="border rounded p-1 bg-white shadow-sm">
-                                <span class="d-block text-muted" style="font-size: 0.7rem;">Pendientes</span>
-                                <span class="fw-bold text-warning fs-6">{{ $seccion->sesiones()->doesntHave('asistencias')->count() }}</span>
+                            <div class="rounded p-2 bg-warning-subtle border border-warning-subtle">
+                                <span class="d-block text-warning-emphasis fw-semibold" style="font-size: 0.68rem;">Pendientes</span>
+                                <span class="fw-bold text-warning-emphasis fs-5 lh-1">{{ $seccion->clases_programadas }}</span>
                             </div>
                         </div>
                         <div class="col-4">
-                            <div class="border rounded p-1 bg-white shadow-sm">
-                                <span class="d-block text-muted" style="font-size: 0.7rem;">Totales</span>
-                                <span class="fw-bold text-primary fs-6">{{ $seccion->sesiones()->count() }}</span>
+                            <div class="rounded p-2 bg-primary-subtle border border-primary-subtle">
+                                <span class="d-block text-primary-emphasis fw-semibold" style="font-size: 0.68rem;">Total</span>
+                                <span class="fw-bold text-primary fs-5 lh-1">{{ $seccion->clases_totales }}</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Botón de Acción Principal en Móvil (Sólido) -->
+                    <!-- Botón de Acción Principal -->
                     <div class="d-grid">
                         <a href="{{ route('clases.secciones.sesiones', $seccion->id_seccion) }}" class="btn btn-primary btn-sm fw-bold shadow-sm py-2">
-                            <i class="bi bi-calendar-check me-1"></i> Gestionar Sesiones
+                            <i class="bi bi-calendar-check me-1"></i> Gestionar Clases
                         </a>
                     </div>
                 </div>
@@ -268,6 +324,10 @@
                 @endforelse
             </div>
 
+        </div>
+
+        <div class="card-footer bg-light text-muted small py-2">
+            Listado de secciones académicas habilitadas para el control de clases y asistencias.
         </div>
     </div>
 

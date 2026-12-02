@@ -77,7 +77,10 @@
                                                 @include('partials.barra_progreso', [
                                                 'porcentaje' => $est['metricas']['porcentaje'] ?? 0,
                                                 'colorClass' => $est['metricas']['clase_css'] ?? 'bg-secondary',
-                                                'alertaTexto' => $est['metricas']['texto'] ?? 'SIN DATOS'
+                                                'alertaTexto' => $est['metricas']['texto'] ?? 'SIN REGISTROS',
+                                                'faltas' => $est['metricas']['faltas'] ?? null,
+                                                'totalSesiones' => $est['metricas']['total_sesiones'] ?? null,
+                                                'sinDatos' => $est['metricas']['sin_datos'] ?? false,
                                                 ])
                                             </td>
                                             @foreach($item['calendario_dias'] as $mesKey => $mesData)

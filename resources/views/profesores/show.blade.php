@@ -1,10 +1,7 @@
 @extends('layouts.admin')
 
 @section('header')
-<x-page-header title="Ficha de Profesor">
-    <li class="breadcrumb-item"><a href="{{ route('profesores.index') }}">Profesores</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Ficha</li>
-</x-page-header>
+<x-page-header title="Ficha de Profesor" />
 @endsection
 
 @section('content')
@@ -33,10 +30,10 @@
                 </div>
                 <div class="card-body bg-white py-4">
                     <div class="mb-3 d-flex gap-2">
-                        <span class="badge {{ $user->status_users === 'Activo' ? 'bg-success' : 'bg-danger' }} px-3 py-2 fs-6">
+                        <span class="badge {{ $user->status_users === 'Activo' ? 'bg-success-subtle text-success-emphasis border border-success' : 'bg-danger-subtle text-danger-emphasis border border-danger' }} text-uppercase fw-bold px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
                             {{ $user->status_users }}
                         </span>
-                        <span class="badge bg-primary px-3 py-2 fs-6">
+                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary text-uppercase fw-bold px-3 py-2" style="font-size: 0.72rem; letter-spacing: 0.4px;">
                             Rol: {{ $user->rol->nombre_rol ?? 'Sin Rol Asignado' }}
                         </span>
                     </div>
@@ -89,9 +86,11 @@
                             <span class="small text-muted fw-bold d-block mb-1">ASIGNACIÓN ACTUAL:</span>
                             <span class="fs-5 text-primary fw-bold">{{ $user->profesor->pnf->nombre_pnf }}</span>
                             @php
-                                $nivelActual = is_object($user->profesor->nivel_asignado) ? $user->profesor->nivel_asignado->value : $user->profesor->nivel_asignado;
+                                $nivelObj = $user->profesor->nivel_asignado;
+                                $nivelActual = is_object($nivelObj) ? $nivelObj->value : $nivelObj;
+                                $nivelColor = is_object($nivelObj) ? $nivelObj->color() : 'secondary';
                             @endphp
-                            <span class="badge bg-secondary ms-2 fs-6">{{ $nivelActual }}</span>
+                            <span class="badge bg-{{ $nivelColor }}-subtle text-{{ $nivelColor }}-emphasis border border-{{ $nivelColor }} text-uppercase fw-bold ms-2 px-2 py-1" style="font-size: 0.72rem; letter-spacing: 0.4px;">{{ $nivelActual }}</span>
                             <small class="text-muted d-block mt-2">
                                 <i class="bi bi-calendar-event me-1"></i> Asignado el: {{ \Carbon\Carbon::parse($user->profesor->fecha_asignacion_profesor)->format('d/m/Y') }}
                             </small>
@@ -107,29 +106,41 @@
                             @csrf
                             <div class="mb-3">
                                 <label class="form-label fw-bold small text-muted">PNF Asignado <span class="text-danger">*</span></label>
-                                <select class="form-select select2-buscador" name="id_pnf" required>
+                                <select class="form-select select2-buscador @error('id_pnf') is-invalid @enderror" name="id_pnf" required>
                                     <option value="" disabled {{ !$user->profesor ? 'selected' : '' }}>Seleccione...</option>
                                     @foreach($pnfs as $pnf)
-                                    <option value="{{ $pnf->id_pnf }}" {{ ($user->profesor && $user->profesor->id_pnf == $pnf->id_pnf) ? 'selected' : '' }}>
+                                    <option value="{{ $pnf->id_pnf }}" {{ old('id_pnf', $user->profesor?->id_pnf) == $pnf->id_pnf ? 'selected' : '' }}>
                                         {{ $pnf->nombre_pnf }}
                                     </option>
                                     @endforeach
                                 </select>
+                                @error('id_pnf')
+                                    <div class="invalid-feedback d-block fw-bold">{{ $message }}</div>
+                                @enderror
                             </div>
 
                             <div class="mb-3">
                                 <label class="form-label fw-bold small text-muted">Nivel Académico <span class="text-danger">*</span></label>
-                                <select class="form-select select2-buscador" name="nivel_asignado" required>
-                                    <option value="" disabled {{ !isset($nivelActual) || !$nivelActual ? 'selected' : '' }}>Seleccione...</option>
-                                    <option value="TSU" {{ (isset($nivelActual) && $nivelActual === 'TSU') ? 'selected' : '' }}>TSU</option>
-                                    <option value="Ingeniería" {{ (isset($nivelActual) && $nivelActual === 'Ingeniería') ? 'selected' : '' }}>Ingeniería</option>
+                                <select class="form-select select2-buscador @error('nivel_asignado') is-invalid @enderror" name="nivel_asignado" required>
+                                    <option value="" disabled {{ !old('nivel_asignado', $nivelActual ?? null) ? 'selected' : '' }}>Seleccione...</option>
+                                    @foreach(\App\Enums\NivelAcademico::cases() as $nivel)
+                                        <option value="{{ $nivel->value }}" {{ old('nivel_asignado', $nivelActual ?? null) === $nivel->value ? 'selected' : '' }}>
+                                            {{ $nivel->value }} — {{ $nivel->label() }}
+                                        </option>
+                                    @endforeach
                                 </select>
+                                @error('nivel_asignado')
+                                    <div class="invalid-feedback d-block fw-bold">{{ $message }}</div>
+                                @enderror
                             </div>
 
                             <div class="mb-4">
                                 <label class="form-label fw-bold small text-muted">Fecha de Asignación <span class="text-danger">*</span></label>
-                                <input type="date" class="form-control" name="fecha_asignacion_profesor"
-                                    value="{{ $user->profesor ? $user->profesor->fecha_asignacion_profesor : date('Y-m-d') }}" required>
+                                <input type="date" class="form-control @error('fecha_asignacion_profesor') is-invalid @enderror" name="fecha_asignacion_profesor"
+                                    value="{{ old('fecha_asignacion_profesor', $user->profesor ? $user->profesor->fecha_asignacion_profesor : date('Y-m-d')) }}" required>
+                                @error('fecha_asignacion_profesor')
+                                    <div class="invalid-feedback fw-bold">{{ $message }}</div>
+                                @enderror
                             </div>
 
                             <div class="d-grid">
@@ -152,7 +163,6 @@
 
 @section('styles')
 <style>
-    /* Estética unificada para las tarjetas y consistencia visual con el resto del sistema */
     .card {
         border: 1px solid #dee2e6 !important;
         box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075) !important;

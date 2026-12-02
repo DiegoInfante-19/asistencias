@@ -3,6 +3,7 @@
         use Carbon\Carbon;
 
         $esEncargado = auth()->user()->isAdmin() || auth()->user()->isCoordinador();
+        $esProfesor = auth()->user()->isProfesor() || (!auth()->user()->isAdmin() && !auth()->user()->isCoordinador());
         
         // Reemplazado por la validación unificada de la Policy
         $puedeEditar = auth()->user()->can('update', $sesion);
@@ -28,26 +29,29 @@
         <i class="bi bi-eye"></i>
     </a>
 
-    {{-- Botón Editar Sesión (Pasamos el JSON codificado con htmlspecialchars para evitar errores de comillas) --}}
-    @if($puedeEditar)
-        <button type="button" class="btn btn-outline-secondary" title="Editar Sesión" onclick='abrirModalEditar({!! json_encode($sesionJson) !!})'>
-            <i class="bi bi-pencil"></i>
-        </button>
-    @else
-        <button type="button" class="btn btn-outline-secondary" title="Editar Bloqueado" disabled>
-            <i class="bi bi-pencil text-muted"></i>
-        </button>
-    @endif
+    {{-- Si el usuario NO es profesor (es directivo), mostramos edición y eliminación --}}
+    @if(!$esProfesor)
+        {{-- Botón Editar Sesión --}}
+        @if($puedeEditar)
+            <button type="button" class="btn btn-outline-secondary" title="Editar Sesión" onclick='abrirModalEditar({!! json_encode($sesionJson) !!})'>
+                <i class="bi bi-pencil"></i>
+            </button>
+        @else
+            <button type="button" class="btn btn-outline-secondary" title="Editar Bloqueado" disabled>
+                <i class="bi bi-pencil text-muted"></i>
+            </button>
+        @endif
 
-    {{-- Botón de anulación / eliminación --}}
-    @if($esEncargado)
-        <button type="submit" form="form-delete-sesion-{{ $sesion->id_sesiones }}" class="btn btn-outline-secondary" title="Anular Sesión">
-            <i class="bi bi-trash"></i>
-        </button>
+        {{-- Botón de anulación / eliminación --}}
+        @if($esEncargado)
+            <button type="submit" form="form-delete-sesion-{{ $sesion->id_sesiones }}" class="btn btn-outline-secondary" title="Anular Sesión">
+                <i class="bi bi-trash"></i>
+            </button>
+        @endif
     @endif
 </div>
 
-@if($esEncargado)
+@if(!$esProfesor && $esEncargado)
     <form id="form-delete-sesion-{{ $sesion->id_sesiones }}" action="{{ route('sesiones.destroy', $sesion->id_sesiones) }}" method="POST" class="d-none" onsubmit="return confirm('¿Está seguro de anular esta sesión?')">
         @csrf
         @method('DELETE')

@@ -36,15 +36,16 @@ class CargosDataTable extends BaseDataTable
 
     public function html(): HtmlBuilder
     {
-        return $this->sharedHtmlBuilder();
+        return $this->sharedHtmlBuilder()
+            ->addTableClass('table table-striped table-hover align-middle w-100 border');
     }
 
     protected function getColumns(): array
     {
         return [
-            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center'),
-            Column::make('descripcion_cargo')->title('Descripción del Cargo'),
-            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width(120)->addClass('text-center'),
+            Column::make('DT_RowIndex')->title('#')->searchable(false)->orderable(false)->width(40)->addClass('text-center align-middle'),
+            Column::make('descripcion_cargo')->title('Descripción del Cargo')->addClass('align-middle'),
+            Column::computed('action')->title('Acciones')->exportable(false)->printable(false)->width(120)->addClass('text-center align-middle'),
         ];
     }
 }
