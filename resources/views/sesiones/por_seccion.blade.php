@@ -79,21 +79,20 @@
             <div class="d-flex align-items-start align-items-sm-center">
                 <i class="bi bi-easel2-fill me-2 text-primary fs-5 flex-shrink-0 mt-1 mt-sm-0"></i>
                 <h4 class="card-title text-dark mb-0 fs-5 lh-sm" style="font-weight: 500;">
-                    
                     <strong class="text-dark">{{ $seccion->nombre_seccion }}</strong>
                 </h4>
             </div>
 
             <div class="d-flex flex-wrap align-items-center gap-2 ms-sm-auto">
-                <a href="{{ route('clases.secciones.index') }}" class="btn btn-secondary  fw-semibold shadow-sm flex-grow-1 flex-sm-grow-0">
+                <a href="{{ route('clases.secciones.index') }}" class="btn btn-secondary fw-semibold shadow-sm flex-grow-1 flex-sm-grow-0">
                     <i class="bi bi-arrow-left-circle me-1"></i> Volver al Directorio
                 </a>
 
                 @if($esDirectivo && $seccionActiva)
-                <button type="button" class="btn btn-primary  fw-bold shadow-sm flex-grow-1 flex-sm-grow-0" onclick="abrirModalCrear()">
+                <button type="button" class="btn btn-primary fw-bold shadow-sm flex-grow-1 flex-sm-grow-0" onclick="abrirModalCrear()">
                     <i class="bi bi-calendar-plus me-1"></i> Programar Clase
                 </button>
-                <button type="button" class="btn btn-primary  fw-bold shadow-sm flex-grow-1 flex-sm-grow-0" onclick="abrirModalGenerarMasivo()">
+                <button type="button" class="btn btn-primary fw-bold shadow-sm flex-grow-1 flex-sm-grow-0" onclick="abrirModalGenerarMasivo()">
                     <i class="bi bi-magic me-1"></i> Generación Masiva
                 </button>
                 @endif
@@ -315,7 +314,15 @@
                         const d = String(dayElem.dateObj.getDate()).padStart(2, '0');
                         const fechaISO = `${y}-${m}-${d}`;
 
-                        if (fechasProgramadasSet.has(fechaISO) && fechaISO !== fechaEditandoActual) {
+                        const recesoDia = recesosDB.find(r => {
+                            const ini = String(r.fecha_inicio_periodo_receso || '').split('T')[0].split(' ')[0];
+                            const fin = String(r.fecha_fin_periodo_receso || '').split('T')[0].split(' ')[0];
+                            return fechaISO >= ini && fechaISO <= fin;
+                        });
+
+                        if (recesoDia && recesoDia.nombre_periodo_receso) {
+                            dayElem.title = `Sin actividades: ${recesoDia.nombre_periodo_receso}`;
+                        } else if (fechasProgramadasSet.has(fechaISO) && fechaISO !== fechaEditandoActual) {
                             dayElem.title = 'Ya existe una sesión programada para esta sección en esta fecha';
                         }
                     }
@@ -414,6 +421,9 @@
             formMasivo.reset();
         }
         sincronizarPanelModoGeneracion();
+        if (typeof window.recalcularModalGenerarMasivo === 'function') {
+            window.recalcularModalGenerarMasivo();
+        }
         mostrarModal('modalGenerarMasivo');
     };
 
@@ -550,35 +560,46 @@
                     const hoyAnioMes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
                     const hoyStr = `${hoyAnioMes}-${String(hoy.getDate()).padStart(2, '0')}`;
 
-                    // Marcar y bloquear en el DOM los meses recién programados
+                    // Actualizar los miércoles recién programados dentro de cada checkbox de mes
                     document.querySelectorAll('.checkbox-mes-masivo').forEach(chk => {
-                        if (chk.disabled) return;
+                        const disponibles = parseInt(chk.dataset.disponibles || chk.dataset.totalHabiles || '0', 10);
+                        const seleccionado = (modoGenerado === 'periodo' && disponibles > 0) || mesesEnviados.includes(chk.value);
 
-                        const totalHabiles = parseInt(chk.dataset.totalHabiles || '0', 10);
-                        const seleccionado = (modoGenerado === 'periodo' && totalHabiles > 0) || mesesEnviados.includes(chk.value);
-                        const esMesPasadoOmitido = omitirPasadas && chk.value < hoyAnioMes;
-
-                        if (seleccionado && !esMesPasadoOmitido) {
-                            chk.defaultChecked = true;
-                            chk.checked = true;
-                            chk.disabled = true;
-
-                            const card = document.querySelector(`[data-mes-card="${chk.value}"]`);
-                            if (card) {
-                                card.classList.remove('bg-white', 'shadow-sm');
-                                card.classList.add('bg-success-subtle', 'bg-opacity-25', 'border-success-subtle');
-                                card.style.cursor = 'not-allowed';
-
-                                const textoMes = card.querySelector('span.small.fw-semibold');
-                                if (textoMes) {
-                                    textoMes.classList.remove('text-dark');
-                                    textoMes.classList.add('text-muted');
+                        if (seleccionado) {
+                            if (chk.dataset.miercoles) {
+                                try {
+                                    const miercoles = JSON.parse(chk.dataset.miercoles || '[]').map(m => {
+                                        if (!m.en_receso && (!omitirPasadas || !m.es_pasada)) {
+                                            m.ya_programada = true;
+                                        }
+                                        return m;
+                                    });
+                                    chk.dataset.miercoles = JSON.stringify(miercoles);
+                                } catch (e) {
+                                    // Ignorar si el JSON no es válido
                                 }
-                            }
+                            } else if (!chk.disabled && !(omitirPasadas && chk.value < hoyAnioMes)) {
+                                chk.defaultChecked = true;
+                                chk.checked = true;
+                                chk.disabled = true;
 
-                            const badge = document.querySelector(`[data-mes-badge="${chk.value}"]`);
-                            if (badge) {
-                                badge.innerHTML = '<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle" style="font-size: 0.68rem;" title="Ya existen sesiones registradas para este mes"><i class="bi bi-check-circle-fill me-1"></i>Programado</span>';
+                                const card = document.querySelector(`[data-mes-card="${chk.value}"]`);
+                                if (card) {
+                                    card.classList.remove('bg-white', 'shadow-sm');
+                                    card.classList.add('bg-success-subtle', 'bg-opacity-25', 'border-success-subtle');
+                                    card.style.cursor = 'not-allowed';
+
+                                    const textoMes = card.querySelector('span.small.fw-semibold');
+                                    if (textoMes) {
+                                        textoMes.classList.remove('text-dark');
+                                        textoMes.classList.add('text-muted');
+                                    }
+                                }
+
+                                const badge = document.querySelector(`[data-mes-badge="${chk.value}"]`);
+                                if (badge) {
+                                    badge.innerHTML = '<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle" style="font-size: 0.68rem;" title="Ya existen sesiones registradas para este mes"><i class="bi bi-check-circle-fill me-1"></i>Programado</span>';
+                                }
                             }
                         }
                     });
@@ -637,12 +658,17 @@
 
                         radioMeses.defaultChecked = true;
                         radioMeses.checked = true;
+                        sincronizarPanelModoGeneracion();
                     }
 
-                    // Deshabilitar el botón de envío si ya no quedan meses disponibles por programar
-                    const quedanDisponibles = Array.from(document.querySelectorAll('.checkbox-mes-masivo')).some(chk => !chk.disabled);
-                    if (!quedanDisponibles) {
-                        btn.disabled = true;
+                    // Recalcular estado visual de tarjetas, badges, resumen y botón de envío
+                    if (typeof window.recalcularModalGenerarMasivo === 'function') {
+                        window.recalcularModalGenerarMasivo();
+                    } else {
+                        const quedanDisponibles = Array.from(document.querySelectorAll('.checkbox-mes-masivo')).some(chk => !chk.disabled);
+                        if (!quedanDisponibles) {
+                            btn.disabled = true;
+                        }
                     }
 
                     window.bootstrap?.Modal.getInstance(document.getElementById('modalGenerarMasivo'))?.hide();

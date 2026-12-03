@@ -11,6 +11,7 @@ use App\Models\PeriodoReceso;
 use App\Models\Pnf;
 use App\Models\Empresa;
 use App\Models\Titulo;
+use App\Services\RecesoService;
 use App\Http\Requests\StoreSesionRequest;
 use App\Http\Requests\StoreSesionMasivaRequest;
 use App\DataTables\SeccionClasesDataTable;
@@ -49,7 +50,7 @@ class SesionController extends Controller
         return $dataTable->render('sesiones.secciones_index', compact('pnfs', 'empresas', 'titulos', 'profesores'));
     }
 
-    public function sesionesPorSeccion(Seccion $seccion, SesionesPorSeccionDataTable $dataTable)
+    public function sesionesPorSeccion(Seccion $seccion, SesionesPorSeccionDataTable $dataTable, RecesoService $recesoService)
     {
         Gate::authorize('viewAny', Sesion::class);
 
@@ -67,9 +68,18 @@ class SesionController extends Controller
 
         $seccion->load(['periodoAcademico.cohortesIniciadas', 'pnfs', 'profesores.user']);
 
-        $periodosRecesos = PeriodoReceso::where('suspension_actividades', 1)
-            ->select('fecha_inicio_periodo_receso', 'fecha_fin_periodo_receso')
-            ->get();
+        $recesosBase = PeriodoReceso::where('suspension_actividades', 1)->get();
+        $inicioRango = $seccion->periodoAcademico?->fecha_inicio ?? Carbon::today()->startOfYear();
+        $finRango = $seccion->periodoAcademico?->fecha_fin ?? Carbon::today()->endOfYear();
+
+        $periodosRecesos = collect($recesoService->obtenerIntervalosEnRango($inicioRango, $finRango, $recesosBase))
+            ->map(fn(array $item) => [
+                'nombre_periodo_receso'       => $item['nombre'],
+                'fecha_inicio_periodo_receso' => $item['inicio'],
+                'fecha_fin_periodo_receso'    => $item['fin'],
+                'tipo_receso'                 => $item['tipo_receso'],
+            ])
+            ->values();
 
         if (request()->ajax() || request()->wantsJson()) {
             return $dataTable->withIdSeccion($seccion->id_seccion)->ajax();
@@ -78,7 +88,7 @@ class SesionController extends Controller
         return $dataTable->withIdSeccion($seccion->id_seccion)->render('sesiones.por_seccion', compact('seccion', 'periodosRecesos'));
     }
 
-    public function create(Request $request)
+    public function create(Request $request, RecesoService $recesoService)
     {
         Gate::authorize('create', Sesion::class);
 
@@ -88,9 +98,18 @@ class SesionController extends Controller
             ->where('estatus_seccion', 'Activa')
             ->get();
 
-        $periodosRecesos = PeriodoReceso::where('suspension_actividades', 1)
-            ->select('fecha_inicio_periodo_receso', 'fecha_fin_periodo_receso')
-            ->get();
+        $minInicio = $secciones->pluck('periodoAcademico.fecha_inicio')->filter()->min() ?? Carbon::today()->startOfYear();
+        $maxFin = $secciones->pluck('periodoAcademico.fecha_fin')->filter()->max() ?? Carbon::today()->endOfYear();
+
+        $recesosBase = PeriodoReceso::where('suspension_actividades', 1)->get();
+        $periodosRecesos = collect($recesoService->obtenerIntervalosEnRango($minInicio, $maxFin, $recesosBase))
+            ->map(fn(array $item) => [
+                'nombre_periodo_receso'       => $item['nombre'],
+                'fecha_inicio_periodo_receso' => $item['inicio'],
+                'fecha_fin_periodo_receso'    => $item['fin'],
+                'tipo_receso'                 => $item['tipo_receso'],
+            ])
+            ->values();
 
         return view('sesiones.create', compact('secciones', 'periodosRecesos', 'seccionSeleccionadaId'));
     }
@@ -114,7 +133,20 @@ class SesionController extends Controller
             $datos = $request->validated();
             $datos['id_profesor'] = null;
 
-            Sesion::create($datos);
+            $sesionEliminada = Sesion::onlyTrashed()
+                ->where('id_seccion', $datos['id_seccion'])
+                ->whereDate('fecha_sesion', $datos['fecha_sesion'])
+                ->first();
+
+            if ($sesionEliminada) {
+                $sesionEliminada->restore();
+                $sesionEliminada->update([
+                    'id_profesor'        => null,
+                    'observacion_sesion' => $datos['observacion_sesion'] ?? null,
+                ]);
+            } else {
+                Sesion::create($datos);
+            }
 
             if ($esAjax) {
                 return response()->json([
@@ -125,9 +157,10 @@ class SesionController extends Controller
 
             return redirect()->back()->with('success', 'Sesión académica programada y registrada correctamente.');
         } catch (\Illuminate\Database\QueryException $e) {
-            $msg = ($e->getCode() === '23000')
-                ? 'Ya existe una sesión activa registrada para esta sección en la fecha seleccionada.'
-                : 'Error de integridad al programar la sesión: ' . $e->getMessage();
+            $mysqlCode = $e->errorInfo[1] ?? null;
+            $msg = ($mysqlCode === 1062)
+                ? 'Ya existe una sesión registrada para esta sección en la fecha seleccionada.'
+                : 'Error de integridad al programar la sesión: ' . ($e->errorInfo[2] ?? $e->getMessage());
 
             if ($esAjax) {
                 return response()->json([
@@ -152,7 +185,7 @@ class SesionController extends Controller
     /**
      * GENERACIÓN MASIVA DE SESIONES (Blindada contra duplicidad, concurrencia y saltos de recesos)
      */
-    public function storeMasivo(StoreSesionMasivaRequest $request)
+    public function storeMasivo(StoreSesionMasivaRequest $request, RecesoService $recesoService)
     {
         $seccion = Seccion::with('periodoAcademico')->findOrFail($request->id_seccion);
 
@@ -207,7 +240,8 @@ class SesionController extends Controller
 
         $omitirPasadas = $request->boolean('omitir_pasadas');
         $hoy = Carbon::today()->format('Y-m-d');
-        $recesos = PeriodoReceso::where('suspension_actividades', 1)->get();
+        $recesosBase = PeriodoReceso::where('suspension_actividades', 1)->get();
+        $intervalosReceso = $recesoService->obtenerIntervalosEnRango($inicioPeriodo, $finPeriodo, $recesosBase);
 
         DB::beginTransaction();
         try {
@@ -230,10 +264,18 @@ class SesionController extends Controller
                 }
             }
 
-            $sesionesExistentes = Sesion::where('id_seccion', $seccion->id_seccion)
-                ->pluck('fecha_sesion')
-                ->map(fn($f) => Carbon::parse($f)->format('Y-m-d'))
+            $todasLasSesiones = Sesion::withTrashed()
+                ->where('id_seccion', $seccion->id_seccion)
+                ->get();
+
+            $sesionesActivas = $todasLasSesiones
+                ->whereNull('deleted_at')
+                ->map(fn($s) => Carbon::parse($s->fecha_sesion)->format('Y-m-d'))
                 ->toArray();
+
+            $sesionesEliminadasPorFecha = $todasLasSesiones
+                ->whereNotNull('deleted_at')
+                ->keyBy(fn($s) => Carbon::parse($s->fecha_sesion)->format('Y-m-d'));
 
             $fechasAGenerar = [];
             $fechasOmitidasPasadas = 0;
@@ -254,17 +296,15 @@ class SesionController extends Controller
                             continue;
                         }
 
-                        if (in_array($fechaStr, $sesionesExistentes)) {
+                        if (in_array($fechaStr, $sesionesActivas, true)) {
                             $fechasOmitidasExistente++;
                             $cursor->addDay();
                             continue;
                         }
 
-                        $caeEnReceso = $recesos->contains(function ($receso) use ($fechaStr) {
-                            $inicioR = Carbon::parse($receso->fecha_inicio_periodo_receso)->format('Y-m-d');
-                            $finR = Carbon::parse($receso->fecha_fin_periodo_receso)->format('Y-m-d');
-                            return $fechaStr >= $inicioR && $fechaStr <= $finR;
-                        });
+                        $caeEnReceso = collect($intervalosReceso)->contains(
+                            fn(array $r) => $fechaStr >= $r['inicio'] && $fechaStr <= $r['fin']
+                        );
 
                         if ($caeEnReceso) {
                             $fechasOmitidasReceso++;
@@ -299,22 +339,36 @@ class SesionController extends Controller
             $registros = [];
             $observacion = $request->observacion_generacion ?: 'sin observación';
             $now = now();
+            $totalRestauradas = 0;
 
             foreach ($fechasAGenerar as $fechaStr) {
-                $registros[] = [
-                    'id_seccion'         => $seccion->id_seccion,
-                    'id_profesor'        => null,
-                    'fecha_sesion'       => $fechaStr,
-                    'observacion_sesion' => $observacion,
-                    'created_at'         => $now,
-                    'updated_at'         => $now,
-                ];
+                if ($sesionesEliminadasPorFecha->has($fechaStr)) {
+                    $sesionPrevia = $sesionesEliminadasPorFecha->get($fechaStr);
+                    $sesionPrevia->restore();
+                    $sesionPrevia->update([
+                        'id_profesor'        => null,
+                        'observacion_sesion' => $observacion,
+                    ]);
+                    $totalRestauradas++;
+                } else {
+                    $registros[] = [
+                        'id_seccion'         => $seccion->id_seccion,
+                        'id_profesor'        => null,
+                        'fecha_sesion'       => $fechaStr,
+                        'observacion_sesion' => $observacion,
+                        'created_at'         => $now,
+                        'updated_at'         => $now,
+                    ];
+                }
             }
 
-            Sesion::insert($registros);
+            if (!empty($registros)) {
+                Sesion::insert($registros);
+            }
+
             DB::commit();
 
-            $totalCreadas = count($registros);
+            $totalCreadas = count($registros) + $totalRestauradas;
             $mensajeExito = "¡Éxito! Se programaron automáticamente {$totalCreadas} sesión(es) académica(s).";
 
             $omitidasInfo = [];
@@ -337,9 +391,10 @@ class SesionController extends Controller
             return redirect()->back()->with('success', $mensajeExito);
         } catch (\Illuminate\Database\QueryException $e) {
             DB::rollBack();
-            $msg = ($e->getCode() === '23000')
+            $mysqlCode = $e->errorInfo[1] ?? null;
+            $msg = ($mysqlCode === 1062)
                 ? 'Se detectaron sesiones duplicadas durante el proceso concurrente. Ningún registro fue duplicado.'
-                : 'Error de base de datos durante la generación masiva: ' . $e->getMessage();
+                : 'Error de integridad en base de datos durante la generación masiva: ' . ($e->errorInfo[2] ?? $e->getMessage());
 
             return $esAjax
                 ? response()->json(['success' => false, 'message' => $msg], 422)

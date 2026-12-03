@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Seccion;
+use App\Services\RecesoService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -86,15 +87,11 @@ class StoreSesionRequest extends FormRequest
                     }
                 },
                 function ($attribute, $value, $fail) {
-                    // 3. Validación de Feriados y Periodos de Receso con suspensión de actividades
-                    $recesoOcupado = DB::table('periodo_recesos')
-                        ->where('suspension_actividades', 1)
-                        ->whereDate('fecha_inicio_periodo_receso', '<=', $value)
-                        ->whereDate('fecha_fin_periodo_receso', '>=', $value)
-                        ->first();
+                    // 3. Validación de Feriados y Periodos de Receso (incluyendo proyecciones fijas y móviles)
+                    $recesoOcupado = app(RecesoService::class)->buscarRecesoEnFecha($value);
 
                     if ($recesoOcupado) {
-                        $fail("El día seleccionado es feriado o periodo sin actividades por el motivo: {$recesoOcupado->nombre_periodo_receso}");
+                        $fail("El día seleccionado es feriado o periodo sin actividades por el motivo: {$recesoOcupado['nombre']}");
                     }
                 },
                 function ($attribute, $value, $fail) {

@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\PeriodoReceso;
 use App\Models\Seccion;
 use App\Models\Sesion;
+use App\Services\RecesoService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
@@ -112,7 +113,10 @@ class StoreSesionMasivaRequest extends FormRequest
                     $omitirPasadas = $this->boolean('omitir_pasadas');
                     $hoy = Carbon::today()->toDateString();
 
-                    $recesos = PeriodoReceso::where('suspension_actividades', 1)->get();
+                    $recesoService = app(RecesoService::class);
+                    $recesosBase = PeriodoReceso::where('suspension_actividades', 1)->get();
+                    $intervalosReceso = $recesoService->obtenerIntervalosEnRango($inicioPeriodo, $finPeriodo, $recesosBase);
+
                     $sesionesExistentes = Sesion::where('id_seccion', $seccion->id_seccion)
                         ->pluck('fecha_sesion')
                         ->map(fn($f) => Carbon::parse($f)->toDateString())
@@ -150,11 +154,9 @@ class StoreSesionMasivaRequest extends FormRequest
                                     continue;
                                 }
 
-                                $caeEnReceso = $recesos->contains(function ($receso) use ($fechaStr) {
-                                    $inicioR = Carbon::parse($receso->fecha_inicio_periodo_receso)->toDateString();
-                                    $finR = Carbon::parse($receso->fecha_fin_periodo_receso)->toDateString();
-                                    return $fechaStr >= $inicioR && $fechaStr <= $finR;
-                                });
+                                $caeEnReceso = collect($intervalosReceso)->contains(
+                                    fn(array $r) => $fechaStr >= $r['inicio'] && $fechaStr <= $r['fin']
+                                );
 
                                 if (!$caeEnReceso) {
                                     $hayDisponibles = true;
